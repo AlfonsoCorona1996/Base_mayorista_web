@@ -1,0 +1,83 @@
+<section class="panel">
+  <h2>{{ item().label }}</h2>
+  <p>{{ label(item().status) }}</p>
+  @for (r of item().reasons; track $index) { <p>{{ label(r) }}</p> }
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+    @if (stale() || !data()) { <button type="button" [disabled]="busy()" (click)="load()">Cargar revisión vigente</button> }
+  }
+  @if (busy()) { <p role="status">{{ data() ? 'Procesando revisión…' : 'Cargando evidencia…' }}</p> }
+  @if (data(); as d) {
+    <form (ngSubmit)="save('confirm')" #reviewForm="ngForm">
+      <fieldset [disabled]="busy() || stale()">
+        <legend>Evidencia conversacional</legend>
+        @for (e of d.evidence; track e.id; let i = $index) {
+          <article>
+            <h3>Mensaje {{ i + 1 }} · {{ e.time * 1000 | date:'dd/MM/yyyy HH:mm' }}</h3>
+            @if (e.text) { <p class="excerpt">{{ e.text }}</p> }
+            @if (e.reason) { <p>{{ label(e.reason) }}</p> }
+            @if (e.photo) { <app-evidence-photo [kind]="kind()" [item]="item().id" [message]="e.id" [name]="item().label" /> }
+            @if (kind() === 'publications') {
+              @if (e.anchor) { <p>Descripción principal incluida</p> }
+              @else {
+                <label>Asociación del mensaje {{ i + 1 }}
+                  <select [(ngModel)]="choices[e.id]" [name]="e.id">
+                    <option [ngValue]="null">Por decidir</option><option [ngValue]="true">Incluir en la ficha</option>
+                    <option [ngValue]="false">Excluir de la ficha</option>
+                  </select>
+                </label>
+              }
+            }
+          </article>
+        } @empty { <p>Sin mensajes asociados.</p> }
+        @for (c of d.contradictions; track c) {
+          <label class="check"><input type="checkbox" [(ngModel)]="acknowledged[c]" [name]="c"> Aceptar contradicción · {{ label(c) }}</label>
+        }
+        @for (e of d.events; track e.id; let i = $index) {
+          <article><h3>Cambio {{ i + 1 }} · {{ label(e.action) }}</h3>
+            @if (e.note) { <p>{{ e.note }}</p> }
+            @for (v of e.changes; track v[0]) { <p>{{ label(v[0]) }} · {{ v[1] }}</p> }
+            @for (r of e.reasons; track $index) { <p>{{ label(r) }}</p> }
+            <label>Decisión sobre el cambio {{ i + 1 }}
+              <select [(ngModel)]="choices[e.id]" [name]="e.id">
+                <option [ngValue]="null">Por decidir</option><option [ngValue]="true">Aplicar</option><option [ngValue]="false">Descartar</option>
+              </select>
+            </label>
+          </article>
+        }
+      </fieldset>
+      @if (fields; as f) {
+        <fieldset [disabled]="busy() || stale()">
+          <legend>Correcciones de la solicitud</legend>
+          @if (d.current; as c) {
+            <p>{{ c.client ?? 'Clienta por identificar' }} · Talla {{ c.size ?? 'por definir' }} · Color {{ c.color ?? 'por definir' }} · Cantidad {{ c.quantity ?? 'por definir' }}</p>
+            <p>Producto actual · {{ c.product ?? 'Por identificar' }} · {{ label(c.link) }}</p>
+          }
+          <p>Deja en blanco los valores que quieras conservar.</p>
+          <div class="fields">
+            <label>Clienta<input name="client" maxlength="60" [(ngModel)]="f.client" /></label>
+            <label>Talla<input name="size" maxlength="30" [(ngModel)]="f.size" /></label>
+            <label>Color<input name="color" maxlength="40" [(ngModel)]="f.color" /></label>
+            <label>Cantidad<input name="quantity" type="number" min="1" max="999" step="1" [(ngModel)]="f.quantity" /></label>
+          </div>
+          <label>Vínculo de producto
+            <select name="product" [(ngModel)]="product"><option value="">Conservar vínculo</option>
+              @if (d.provisional) { <option [value]="d.provisional">Confirmar producto provisional</option> }
+              @for (p of publications(); track p.id) {
+                @if (p.status !== 'rejected') { <option [value]="p.id">{{ p.label }}</option> }
+              }
+            </select>
+          </label>
+        </fieldset>
+      }
+      <fieldset [disabled]="busy() || stale()">
+        <legend>Decisión humana</legend>
+        <label>Nota de revisión (opcional)<textarea rows="2" name="note" maxlength="500" [(ngModel)]="note"></textarea></label>
+        <div class="actions">
+          <button type="submit" class="primary" [disabled]="reviewForm.invalid">Confirmar {{ kind() === 'requests' ? 'solicitud' : 'publicación' }}</button>
+          <button type="button" class="reject" (click)="save('reject')">Rechazar {{ kind() === 'requests' ? 'solicitud' : 'publicación' }}</button>
+        </div>
+      </fieldset>
+    </form>
+  }
+</section>

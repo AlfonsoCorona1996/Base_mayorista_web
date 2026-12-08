@@ -50,6 +50,7 @@
               "outputHashing": "all",
               "serviceWorker": "ngsw-config.json"
             },
+            "observer-test": { "define": { "BM_OBSERVER_LOCAL": "true" } },
             "development": {
               "optimization": false,
               "extractLicenses": false,
@@ -67,6 +68,7 @@
             "production": {
               "buildTarget": "admin-web:build:production"
             },
+            "observer-test": { "buildTarget": "admin-web:build:development,observer-test" },
             "development": {
               "buildTarget": "admin-web:build:development"
             }

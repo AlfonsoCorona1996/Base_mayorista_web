@@ -1,11 +1,12 @@
 import { Injectable, signal } from "@angular/core";
 import { environment } from "../../environments/environment";
 
-export type FeatureFlag = "returnsV2" | "inventoryProductsV2" | "customerCrmV2";
+export type FeatureFlag = "observerAi" | "returnsV2" | "inventoryProductsV2" | "customerCrmV2";
 
 @Injectable({ providedIn: "root" })
 export class FeatureFlagsService {
   private state = signal<Record<FeatureFlag, boolean>>({
+    observerAi: this.initial("observerAi"),
     returnsV2: this.initial("returnsV2"),
     inventoryProductsV2: this.initial("inventoryProductsV2"),
     customerCrmV2: this.initial("customerCrmV2"),
@@ -23,6 +24,6 @@ export class FeatureFlagsService {
   private initial(flag: FeatureFlag): boolean {
     const override = typeof localStorage === "undefined" ? null : localStorage.getItem(`bm_feature_${flag}`);
     if (override === "1" || override === "0") return override === "1";
-    return (environment as any).featureFlags?.[flag] !== false;
+    return environment.featureFlags[flag] !== false;
   }
 }

@@ -3,7 +3,7 @@ export const environment = {
   // URL base del backend que expone /admin/users/*
   // En produccion debe ser HTTPS para evitar Mixed Content en navegador.
   adminApiBaseUrl: "https://api.base-mayorista.com",
-  featureFlags: { returnsV2: true, inventoryProductsV2: true, customerCrmV2: true },
+  featureFlags: { observerAi: false, returnsV2: true, inventoryProductsV2: true, customerCrmV2: true },
   // Mediciones de carga solo en memoria del navegador. Tambien se activan con ?perf=1.
   perfMetrics: false,
   firebase: {
