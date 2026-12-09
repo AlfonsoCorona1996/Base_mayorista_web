@@ -10,14 +10,29 @@ export class ObserverAccess {
   private readonly auth = inject(AuthzService);
   private readonly scope = inject(BusinessScopeService);
   private readonly flags = inject(FeatureFlagsService);
-  readonly allowed = computed(() => !environment.production && this.flags.enabled('observerAi') &&
-    this.auth.isSuperAdmin() && !this.auth.isImpersonatingSig() && this.auth.canSection('validacion') &&
-    this.scope.scope() === 'bm' && this.scope.memberships().bm?.enabled === true);
+  readonly state = computed(() => {
+    if (environment.production) return 'unavailable';
+    if (this.auth.isImpersonatingSig()) return 'impersonating';
+    if (!this.auth.isSuperAdmin() || !this.auth.canSection('sections.validacion')) return 'account';
+    if (this.scope.memberships().bm?.enabled !== true) return 'membership';
+    if (!this.flags.enabled('observerAi')) return environment.featureFlags.observerAi ? 'localFlag' : 'unavailable';
+    if (this.scope.scope() !== 'bm') return this.scope.isScopeLocked() ? 'lockedScope' : 'chooseBusiness';
+    return 'ready';
+  });
+  readonly showInMenu = computed(() => ['chooseBusiness', 'ready'].includes(this.state()));
+
+  selectBusiness(): void {
+    if (this.state() === 'chooseBusiness') this.scope.setScope('bm');
+  }
+
+  enableLocalFlag(): void {
+    if (this.state() === 'localFlag') this.flags.set('observerAi', true);
+  }
 }
 
 export const observerGuard: CanActivateFn = async () => {
-  const access = inject(ObserverAccess);
   const router = inject(Router);
+  if (environment.production) return router.createUrlTree(['/main/dashboard']);
   await inject(AuthzService).refresh();
-  return access.allowed() || router.createUrlTree(['/main/dashboard']);
+  return true;
 };

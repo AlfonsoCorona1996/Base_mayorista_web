@@ -28,7 +28,7 @@
             <span>Dashboard</span>
           </a>
           }
-          @if (observerAccess.allowed()) {
+          @if (observerAccess.showInMenu()) {
           <a routerLink="/main/ai" routerLinkActive="active" (click)="closeMenu()">
             <span class="menu-item-icon material-symbols-rounded" aria-hidden="true">visibility</span>
             <span>Base Mayorista AI</span>

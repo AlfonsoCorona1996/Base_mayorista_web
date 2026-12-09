@@ -41,7 +41,28 @@ export class ObserverConsole {
 
 @Component({
   standalone: true, changeDetection: ChangeDetectionStrategy.OnPush, imports: [ObserverConsole],
-  template: `@if (access.allowed()) { <app-observer-console /> }
-    @else { <p role="status">El observador requiere el negocio Base Mayorista y una sesión autorizada.</p> }`,
+  styleUrl: './observer.css',
+  template: `@if (access.state() === 'ready') {
+    <app-observer-console />
+  } @else {
+    <section class="console" aria-labelledby="observer-access-title">
+      <h1 id="observer-access-title">Base Mayorista AI</h1>
+      @switch (access.state()) {
+        @case ('chooseBusiness') {
+          <p>El observador está disponible en el negocio Base Mayorista.</p>
+          <button type="button" (click)="access.selectBusiness()">Usar Base Mayorista</button>
+        }
+        @case ('localFlag') {
+          <p>El piloto TEST está desactivado en este navegador.</p>
+          <button type="button" (click)="access.enableLocalFlag()">Activar piloto local</button>
+        }
+        @case ('impersonating') { <p>Sal de la suplantación para abrir el observador con tu propia cuenta.</p> }
+        @case ('membership') { <p>Tu cuenta necesita una membresía habilitada en el negocio Base Mayorista.</p> }
+        @case ('account') { <p>El observador requiere una cuenta superadministradora activa y con la activación completada.</p> }
+        @case ('lockedScope') { <p>Termina la operación que mantiene fijo el negocio actual antes de cambiar a Base Mayorista.</p> }
+        @case ('unavailable') { <p>El piloto está deshabilitado en esta configuración de la aplicación.</p> }
+      }
+    </section>
+  }`,
 })
 export class ObserverPage { readonly access = inject(ObserverAccess); }
