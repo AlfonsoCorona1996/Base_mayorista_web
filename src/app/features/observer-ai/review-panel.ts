@@ -83,6 +83,7 @@ export class ReviewPanel {
       { provisional_id: this.product } : { publication_id: this.product } } : null;
     if (fields) {
       fields.client = fields.client?.trim() || null;
+      if (fields.client !== d.fields?.client) fields.client_id = null;
       fields.color = fields.color?.trim() || null;
       fields.size = fields.size?.trim() || null;
     }
@@ -94,7 +95,14 @@ export class ReviewPanel {
     this.api.review(this.kind(), this.item().id, body, this.lastAttempt!.key).pipe(takeUntilDestroyed(this.destroy)).subscribe({
       next: result => this.saved.emit(result.reviewId),
       error: err => {
-        this.error.set(errorText(err)); this.stale.set(err instanceof HttpErrorResponse && err.status === 409);
+        this.error.set(errorText(err));
+        this.stale.set(err instanceof HttpErrorResponse && err.status === 409);
+        const required: unknown = err instanceof HttpErrorResponse ? err.error?.requiredContradictions : null;
+        if (Array.isArray(required) && required.every((code): code is string => typeof code === 'string')) {
+          this.data.set({ ...d, contradictions: required });
+          this.acknowledged = Object.fromEntries(required.map(code => [code, this.acknowledged[code] ?? false]));
+          this.error.set('La selección cambió las contradicciones. Revisa las indicadas y vuelve a confirmar.');
+        }
         this.busy.set(false);
       },
     });
