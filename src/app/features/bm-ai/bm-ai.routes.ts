@@ -3,18 +3,23 @@ import { OpsChrome } from './data/ops-chrome';
 import { Routes } from '@angular/router';
 import { ObserverConsole } from '../observer-ai/observer-page';
 import { BmAiShell } from './pages/shell';
+import { BmAliasReview } from './ui/alias-review';
 
 // Technical details of the observer stay available, out of the daily navigation.
 @Component({
-  selector: 'bm-advanced', standalone: true, changeDetection: ChangeDetectionStrategy.OnPush, imports: [ObserverConsole],
+  selector: 'bm-advanced', standalone: true, changeDetection: ChangeDetectionStrategy.OnPush, imports: [ObserverConsole, BmAliasReview],
   styleUrls: ['./ui/bm-base.css'],
   template: `
-    <app-observer-console />`,
+    <div class="advanced">
+      <bm-alias-review />
+      <app-observer-console />
+    </div>`,
+  styles: [`.advanced { display: grid; gap: var(--ui-space-16); }`],
 })
 export class AdvancedPage {
   constructor() {
     inject(OpsChrome).set({ title: 'Configuración avanzada', icon: 'settings',
-      subtitle: 'Estado técnico del observador y revisión de evidencia. La operación diaria no necesita esta vista.' });
+      subtitle: 'Nombres de clientas por aprender, estado técnico del observador y revisión de evidencia.' });
   }
 }
 

@@ -17,7 +17,7 @@ import { BmEmpty } from './states';
   selector: 'bm-line-detail', standalone: true, changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [BmSheet, BmPhoto, BmGallery, BmPieces, BmState, BmEmpty, AgePipe, MoneyPipe], styleUrls: ['./bm-base.css'],
   template: `
-    <bm-sheet [heading]="line()?.client ?? 'Solicitud'" [subheading]="line()?.product?.title ?? null" [wide]="true" (closed)="closed.emit()">
+    <bm-sheet [heading]="line()?.clientOfficial ?? line()?.client ?? 'Solicitud'" [subheading]="line()?.product?.title ?? null" [wide]="true" (closed)="closed.emit()">
       @if (error()) {
         <bm-empty tone="error" icon="cloud_off" heading="No se pudo abrir la solicitud" [text]="error()" action="Reintentar" (act)="load()" />
       } @else if (line(); as l) {
@@ -40,6 +40,9 @@ import { BmEmpty } from './states';
             </ul>
           }
           <dl class="facts">
+            <div class="wide"><dt>Clienta</dt><dd>{{ l.clientOfficial ?? l.client ?? 'Sin identificar' }}
+              @if (l.clientId) { <span class="icon fill verified" aria-label="En el directorio de clientas">verified</span> }
+              @if (l.clientOfficial && l.client && l.client !== l.clientOfficial) { <span class="meta block">Escrito en el chat: «{{ l.client }}»</span> }</dd></div>
             <div><dt>Variante</dt><dd>{{ variant(l.size, l.color) }}</dd></div>
             <div><dt>Cantidad</dt><dd class="num">{{ l.quantity ?? 'Sin definir' }}{{ l.quantityState === 'inferred' ? ' (inferida)' : '' }}</dd></div>
             <div><dt>Vendedora</dt><dd>{{ l.seller?.name ?? 'Sin vendedora' }}</dd></div>
@@ -58,6 +61,9 @@ import { BmEmpty } from './states';
               } @empty { <li class="meta">Sin decisiones todavía. La solicitud está en espera.</li> }
             </ol>
           </section>
+          @if (l.origin === 'whatsapp' && l.state !== 'closed') {
+            <button type="button" class="btn" (click)="identify.emit(l)"><span class="icon" aria-hidden="true">person_search</span>{{ l.clientId ? 'Cambiar clienta' : 'Identificar clienta' }}</button>
+          }
           @if (l.origin === 'whatsapp') {
             <button type="button" class="btn" (click)="review.emit(l)"><span class="icon" aria-hidden="true">forum</span>Ver mensajes y corregir datos</button>
           }
@@ -78,6 +84,8 @@ import { BmEmpty } from './states';
     .facts dt { font-size: var(--bm-t-meta); color: var(--bm-muted); }
     .facts dd { font-weight: 600; overflow-wrap: anywhere; }
     .facts .wide { grid-column: 1 / -1; }
+    .facts .block { display: block; font-weight: 500; }
+    .facts .verified { font-size: 16px; color: var(--bm-accent); vertical-align: -3px; }
     .history ol { display: grid; gap: 8px; margin-top: 8px; }
     .history li { display: grid; grid-template-columns: 12px 1fr auto; gap: 8px; align-items: center; }
     .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--bm-accent); }
@@ -88,6 +96,7 @@ export class BmLineDetail implements OnInit {
   readonly refresh = input(0);
   readonly closed = output<void>();
   readonly review = output<Line>();
+  readonly identify = output<Line>();
   readonly line = signal<Line | null>(null);
   readonly error = signal('');
   readonly gallery = signal<{ list: string[]; start: number } | null>(null);

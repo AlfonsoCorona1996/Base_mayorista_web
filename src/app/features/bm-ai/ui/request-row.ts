@@ -1,8 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
-import { AgePipe, MoneyPipe, driftLabel, missingLabel } from '../data/ops-format';
+import { AgePipe, CLIENT_CODES, MoneyPipe, driftLabel, missingLabel } from '../data/ops-format';
 import { Line } from '../data/ops-models';
 import { BmPhoto } from './photo';
 import { BmPieces, BmState } from './pieces';
+
+const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 export interface DecisionIntent { line: Line; confirmed: number; denied: number; verb: 'confirm' | 'deny' }
 
@@ -18,7 +20,7 @@ export interface DecisionIntent { line: Line; confirmed: number; denied: number;
       @if (selectable()) {
         <label class="select">
           <input type="checkbox" [checked]="selected()" [disabled]="!canDecide()" (change)="toggle.emit()" />
-          <span class="sr-only">Seleccionar solicitud de {{ l.client ?? 'clienta sin nombre' }}</span>
+          <span class="sr-only">Seleccionar solicitud de {{ clientName() ?? 'clienta sin nombre' }}</span>
         </label>
       }
       <div class="photo">
@@ -40,7 +42,8 @@ export interface DecisionIntent { line: Line; confirmed: number; denied: number;
       </div>
       <dl class="people">
         <div class="client"><dt><span class="icon" aria-hidden="true">person</span><span class="lbl">Clienta:</span></dt>
-          <dd>{{ l.client ?? 'Sin nombre' }}</dd></div>
+          <dd>{{ clientName() ?? 'Sin nombre' }}@if (l.clientId) {<span class="icon fill verified" aria-label="En el directorio">verified</span>}
+            @if (writtenDiffers()) { <span class="written">escrito: «{{ l.client }}»</span> }</dd></div>
         <div><dt><span class="icon" aria-hidden="true">badge</span><span class="lbl">Vendedora:</span></dt><dd>{{ l.seller?.name ?? 'Sin vendedora' }}</dd></div>
         <div><dt><span class="icon" aria-hidden="true">local_shipping</span><span class="lbl">Proveedor:</span></dt>
           <dd [class.missing]="!l.supplier">{{ l.supplier?.name ?? 'Sin proveedor' }}</dd></div>
@@ -78,6 +81,8 @@ export interface DecisionIntent { line: Line; confirmed: number; denied: number;
           <p class="why"><span class="icon" aria-hidden="true">error</span>{{ missing() }}</p>
           @if (onlySupplierMissing()) {
             <button type="button" class="btn primary decide" (click)="assign.emit()">Asignar proveedor</button>
+          } @else if (onlyClientMissing()) {
+            <button type="button" class="btn primary decide" (click)="identify.emit()"><span class="icon" aria-hidden="true">person_search</span>Elegir clienta</button>
           } @else if (l.origin === 'whatsapp') {
             <button type="button" class="btn decide" (click)="review.emit()"><span class="icon" aria-hidden="true">fact_check</span>Completar datos</button>
           }
@@ -86,7 +91,7 @@ export interface DecisionIntent { line: Line; confirmed: number; denied: number;
         }
         <div class="more" (focusout)="blur($event)" (keydown.escape)="menu.set(false)">
           <button type="button" class="btn ghost icon-only kebab" [attr.aria-expanded]="menu()" aria-haspopup="true"
-            [attr.aria-label]="'Más acciones para ' + (l.client ?? 'esta solicitud')" (click)="menu.set(!menu())">
+            [attr.aria-label]="'Más acciones para ' + (clientName() ?? 'esta solicitud')" (click)="menu.set(!menu())">
             <span class="icon" aria-hidden="true">more_vert</span>
           </button>
           @if (menu()) {
@@ -96,6 +101,9 @@ export interface DecisionIntent { line: Line; confirmed: number; denied: number;
                 <li><button type="button" (click)="menu.set(false); partial.emit()"><span class="icon" aria-hidden="true">tune</span>Resolver por piezas</button></li>
               }
               <li><button type="button" (click)="menu.set(false); photos.emit()"><span class="icon" aria-hidden="true">photo_library</span>Ver fotos</button></li>
+              @if (l.origin === 'whatsapp' && l.state !== 'closed') {
+                <li><button type="button" (click)="menu.set(false); identify.emit()"><span class="icon" aria-hidden="true">person_search</span>{{ l.clientId ? 'Cambiar clienta' : 'Identificar clienta' }}</button></li>
+              }
               @if (l.origin === 'whatsapp') {
                 <li><button type="button" (click)="menu.set(false); review.emit()"><span class="icon" aria-hidden="true">forum</span>Mensajes y corrección</button></li>
               }
@@ -139,8 +147,10 @@ export interface DecisionIntent { line: Line; confirmed: number; denied: number;
     .people .icon { font-size: 16px; }
     .people .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .people dd { overflow-wrap: anywhere; }
-    .people .client { flex-basis: 100%; }
+    .people .client { flex-basis: 100%; align-items: baseline; }
     .people .client dd { font-weight: 700; color: var(--bm-ink); font-size: 0.9375rem; }
+    .people .verified { font-size: 15px; margin-left: 3px; color: var(--bm-accent); vertical-align: -2px; }
+    .people .written { display: block; font-weight: 500; font-size: var(--bm-t-meta); color: var(--bm-muted); }
     .people .missing { color: var(--bm-warn); font-weight: 600; }
     .status { grid-area: status; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
     .age { display: inline-flex; align-items: center; gap: 4px; font-size: var(--bm-t-meta); color: var(--bm-ink-2); font-weight: 600; }
@@ -199,6 +209,7 @@ export class BmRequestRow {
   readonly partial = output<void>();
   readonly assign = output<void>();
   readonly review = output<void>();
+  readonly identify = output<void>();
   readonly open = output<void>();
   readonly photos = output<void>();
   readonly toggle = output<void>();
@@ -217,6 +228,16 @@ export class BmRequestRow {
   });
   readonly missing = computed(() => this.line().missing.map(missingLabel).join('. '));
   readonly driftText = computed(() => this.line().drift.map(driftLabel).join(', '));
+  /** Official name when the client was identified in the directory; otherwise what was written in the chat. */
+  readonly clientName = computed(() => this.line().clientOfficial ?? this.line().client);
+  readonly writtenDiffers = computed(() => {
+    const l = this.line();
+    return Boolean(l.clientOfficial && l.client && fold(l.clientOfficial) !== fold(l.client));
+  });
+  readonly onlyClientMissing = computed(() => {
+    const l = this.line();
+    return l.origin === 'whatsapp' && l.missing.length > 0 && l.missing.every(m => CLIENT_CODES.includes(m));
+  });
   readonly onlySupplierMissing = computed(() => this.line().missing.length === 1 && this.line().missing[0] === 'supplier_missing');
 
   decide(verb: 'confirm' | 'deny') {

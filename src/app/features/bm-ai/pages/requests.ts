@@ -12,6 +12,7 @@ import { OpsPulse } from '../data/ops-runtime';
 import { BmAssignSupplier, SupplierTarget } from '../ui/assign-supplier';
 import { BmGallery } from '../ui/gallery';
 import { BmLineDetail, BmReviewSheet } from '../ui/line-detail';
+import { BmClientPicker } from '../ui/client-picker';
 import { BmManualSheet } from '../ui/manual-sheet';
 import { BmPartialSheet } from '../ui/partial-sheet';
 import { BmPhoto } from '../ui/photo';
@@ -36,7 +37,7 @@ const SIZES = [10, 25, 50];
 
 @Component({
   selector: 'bm-requests', standalone: true, changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BmRequestRow, BmPhoto, BmEmpty, BmSkeletonRows, BmPartialSheet, BmAssignSupplier, BmLineDetail, BmReviewSheet, BmGallery,
+  imports: [BmRequestRow, BmPhoto, BmEmpty, BmSkeletonRows, BmPartialSheet, BmAssignSupplier, BmLineDetail, BmReviewSheet, BmClientPicker, BmGallery,
     BmManualSheet, MoneyPipe],
   styleUrls: ['../ui/bm-base.css'],
   template: `
@@ -166,7 +167,7 @@ const SIZES = [10, 25, 50];
               @for (l of group.lines; track l.id) {
                 <li><bm-request-row [line]="l" [busy]="actions.busy().get(l.id) ?? null" [selectable]="true" [selected]="selected().has(l.id)"
                   (decided)="decide($event)" (partial)="partial.set(l)" (assign)="assignLine(l)" (review)="reviewLine.set(l)"
-                  (open)="openLine(l.id)" (photos)="photosOf(l)" (toggle)="toggle(l.id)" /></li>
+                  (identify)="clientLine.set(l)" (open)="openLine(l.id)" (photos)="photosOf(l)" (toggle)="toggle(l.id)" /></li>
               }
             </ul>
           </section>
@@ -209,7 +210,8 @@ const SIZES = [10, 25, 50];
       <bm-partial-sheet [line]="l" [saving]="actions.busy().has(l.id)" (closed)="partial.set(null)" (saved)="savePartial(l, $event)" />
     }
     @if (assign(); as t) { <bm-assign-supplier [products]="t" (closed)="assign.set(null)" (done)="assign.set(null); refresh()" /> }
-    @if (lineId(); as id) { <bm-line-detail [lineId]="id" [refresh]="tick()" (closed)="closeLine()" (review)="reviewLine.set($event)" /> }
+    @if (lineId(); as id) { <bm-line-detail [lineId]="id" [refresh]="tick()" (closed)="closeLine()" (review)="reviewLine.set($event)" (identify)="clientLine.set($event)" /> }
+    @if (clientLine(); as l) { <bm-client-picker [line]="l" (closed)="clientLine.set(null)" (done)="clientLine.set(null); refresh()" /> }
     @if (reviewLine(); as l) { <bm-review-sheet [line]="l" (closed)="reviewLine.set(null)" (saved)="reviewLine.set(null); refresh()" /> }
     @if (gallery(); as g) { <bm-gallery [photos]="g" (closed)="gallery.set(null)" /> }
     @if (manual()) { <bm-manual-sheet heading="Agregar solicitud" defaultDecided="waiting" (closed)="manual.set(false)" (done)="manual.set(false); refresh()" /> }`,
@@ -350,6 +352,7 @@ export class RequestsPage {
   readonly partial = signal<Line | null>(null);
   readonly assign = signal<SupplierTarget[] | null>(null);
   readonly reviewLine = signal<Line | null>(null);
+  readonly clientLine = signal<Line | null>(null);
   readonly gallery = signal<string[] | null>(null);
   readonly manual = signal(false);
   readonly filtersOpen = signal(false);

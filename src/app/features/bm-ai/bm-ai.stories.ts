@@ -17,6 +17,8 @@ import { BM_AI_ROUTES } from './bm-ai.routes';
 import { LINES, Scenario, mockOpsApi } from './testing/ops-fixtures';
 import { BmPieces } from './ui/pieces';
 import { BmRequestRow } from './ui/request-row';
+import { BmClientPicker } from './ui/client-picker';
+import { BmAliasReview } from './ui/alias-review';
 
 // Screens of Base Mayorista AI V1 with synthetic data (SVG garments, invented names). Each story mounts the real
 // shell and routes over a mocked API, so navigation, sheets and states behave as in the app.
@@ -112,4 +114,25 @@ class RowsGallery { readonly lines = LINES; }
 export const FilasDeSolicitud: StoryObj<RowsGallery> = {
   render: () => ({ template: '<bm-story-rows />' }),
   decorators: [moduleMetadata({ imports: [RowsGallery] }), setup()],
+};
+
+// Client identification and supervised alias learning (synthetic directory).
+@Component({
+  selector: 'bm-story-client', standalone: true, imports: [BmClientPicker], changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `<bm-client-picker [line]="line" />`,
+})
+class ClientPickerStory { readonly line = LINES.find(l => l.id === 'r9')!; }
+export const ElegirClienta: StoryObj<ClientPickerStory> = {
+  render: () => ({ template: '<bm-story-client />' }),
+  decorators: [moduleMetadata({ imports: [ClientPickerStory] }), setup()],
+};
+
+@Component({
+  selector: 'bm-story-aliases', standalone: true, imports: [BmAliasReview], changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `<div style="padding:16px;background:#f3f5fa;min-height:100vh"><bm-alias-review /></div>`,
+})
+class AliasStory {}
+export const NombresPorAprender: StoryObj<AliasStory> = {
+  render: () => ({ template: '<bm-story-aliases />' }),
+  decorators: [moduleMetadata({ imports: [AliasStory] }), setup()],
 };

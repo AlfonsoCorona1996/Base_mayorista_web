@@ -9,6 +9,7 @@ export type CostState = 'unknown' | 'estimated' | 'corrected' | 'final';
 export interface Cost { cents: number | null; state: CostState }
 export interface Amount { cents: number; complete: boolean; unknownPieces: number; unknownLines?: number }
 
+export type ClientResolution = 'human_review' | 'memory' | 'directory' | 'model_proposed' | 'ambiguous' | 'unresolved';
 export type LineState = 'waiting' | 'partial' | 'confirmed' | 'denied' | 'closed';
 export interface Allocation { cycle: string; confirmed: number; denied: number; frozen: number }
 export interface Line {
@@ -17,7 +18,9 @@ export interface Line {
   drift: string[]; allocations: Allocation[];
   product: { id: string; title: string | null; kind: string; photos: number } | null;
   photo: PhotoRef | null; requestPhotos: string[];
-  client: string | null; seller: SellerRef | null; size: string | null; color: string | null;
+  /** client: the name as written in the chat. clientOfficial and clientId: the directory record, when identified. */
+  client: string | null; clientOfficial?: string | null; clientId?: string | null; clientResolution?: ClientResolution | null;
+  clientCandidates?: number; seller: SellerRef | null; size: string | null; color: string | null;
   quantity: number | null; quantityState: string; confirmed: number; denied: number; waiting: number | null;
   frozen: { confirmed: number; denied: number }; state: LineState; missing: string[]; actionable: boolean;
   attention: boolean; overDecided: boolean; supplier: SupplierRef | null; cycle: string | null; cost: Cost; price: number | null;
@@ -114,3 +117,12 @@ export interface ManualItem {
   product?: string; title?: string; photo?: string; publicCents?: number | null; costCents?: number | null; supplier: string;
   size?: string; color?: string; quantity: number; client?: string; seller?: string; cycle?: string; decided: 'confirmed' | 'waiting'; reason: string;
 }
+
+/** Directory candidates for one request. Only the matching clients travel; reason explains the match. */
+export interface ClientCandidate { id: string; label: string; reason: string; strong: boolean }
+export interface ClientSearch {
+  available: boolean; written: string | null; revision: string | null; version: string;
+  current: { id: string | null; official: string | null; resolution: ClientResolution | null } | null; items: ClientCandidate[];
+}
+export interface AliasProposal { id: string; alias: string; official: string | null; client_id: string; seller: SellerRef; recorded: string | null }
+export interface AliasProposals { version: string; items: AliasProposal[] }

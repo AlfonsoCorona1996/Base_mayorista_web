@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   CycleDetail, CycleList, Decision, DecisionResult, Home, LinePage, ManualItem, Notices, ProductPage, ProductDetail, Pulse, Purchases,
-  SupplierRef, Suppliers, WriteResult, Line,
+  SupplierRef, Suppliers, WriteResult, Line, ClientSearch, AliasProposals,
 } from './ops-models';
 
 type Query = Record<string, string | number | null | undefined>;
@@ -36,6 +36,8 @@ export class OpsApi {
   cycle(id: string) { return this.get<CycleDetail>('/cycles/' + encodeURIComponent(id)); }
   notices() { return this.get<Notices>('/notices'); }
   suppliers(q = '') { return this.get<Suppliers>('/suppliers', { q }); }
+  clients(q: { q?: string; request?: string }) { return this.get<ClientSearch>('/clients', q); }
+  aliases() { return this.get<AliasProposals>('/aliases'); }
   photo(sha: string, size: 'thumb' | 'full') {
     return this.http.get(this.base + '/photos/' + sha, { headers: this.headers, params: { size }, responseType: 'blob' });
   }
@@ -65,6 +67,11 @@ export class OpsApi {
   addManual(body: ManualItem, key: string) { return this.post<WriteResult & { line: string; product: string; adjustment: boolean }>('/manual-items', body, key); }
   markNotices(items: string[], action: 'sent' | 'informed', key: string) { return this.post('/notices/marks', { items, action }, key); }
   nameSeller(seller: string, name: string, key: string) { return this.post('/sellers/' + encodeURIComponent(seller) + '/name', { name }, key); }
+  /** Who the client is: an official directory id, or none (the written name is kept and no client is created). */
+  identifyClient(request: string, body: { revision: string | null; client: string; client_id: string | null }, key: string) {
+    return this.post<{ reviewId: number | string }>('/requests/' + encodeURIComponent(request) + '/client', body, key);
+  }
+  decideAlias(body: { proposal: string; decision: 'approve' | 'reject' }, key: string) { return this.post('/aliases/decisions', body, key); }
   uploadMedia(file: Blob) {
     return this.http.post<{ sha: string; mime: string }>(this.base + '/media', file,
       { headers: { ...this.headers, 'Content-Type': file.type || 'application/octet-stream' } });

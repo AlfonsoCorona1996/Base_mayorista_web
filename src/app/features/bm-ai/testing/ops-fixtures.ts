@@ -2,7 +2,8 @@ import { Observable, of, throwError, timer } from 'rxjs';
 import { map } from 'rxjs/operators';
 import type { OpsApi } from '../data/ops-api';
 import {
-  CycleDetail, CycleList, Home, Line, LinePage, Notices, PhotoRef, Product, ProductDetail, ProductPage, Purchases, Suppliers, SupplierRef,
+  AliasProposals, ClientSearch, CycleDetail, CycleList, Home, Line, LinePage, Notices, PhotoRef, Product, ProductDetail, ProductPage, Purchases,
+  Suppliers, SupplierRef,
 } from '../data/ops-models';
 
 // Synthetic data for Storybook, specs and screenshots. Garments are drawn as SVG; names are invented. Nothing here
@@ -88,7 +89,7 @@ const [a1, a2, a3, , a5, a6] = PRODUCTS;
 export const LINES: Line[] = [
   line('r1', a1, { client: 'Ana Sofía Ramírez', quantity: 5, waiting: 2, confirmed: 3, state: 'partial', version: 1, createdAt: now - 26 * H }),
   line('r2', a1, { client: 'Rosa', size: 'G', color: 'Negro', quantity: 2, waiting: 2, seller: { id: 'sel_b', name: 'Vendedora ···5678' } }),
-  line('r3', a5, { client: 'María Fernanda de la Garza Villaseñor', size: 'CH', color: 'Rosa palo', quantity: 1, waiting: 1, createdAt: now - 40 * 60_000 }),
+  line('r3', a5, { client: 'Mafer', clientOfficial: 'María Fernanda de la Garza Villaseñor', clientId: 'cli_mf', clientResolution: 'directory', size: 'CH', color: 'Rosa palo', quantity: 1, waiting: 1, createdAt: now - 40 * 60_000 }),
   line('r4', a2, { client: 'Yuri', size: 'M', color: null, quantity: 3, waiting: 3, supplier: null, actionable: false, attention: true, missing: ['supplier_missing'] }),
   line('r5', a2, { client: null, size: 'L', color: null, quantity: null, waiting: null, supplier: null, actionable: false, attention: true,
     interpretation: 'pending', missing: ['client_missing', 'quantity_missing', 'supplier_missing'] }),
@@ -97,7 +98,22 @@ export const LINES: Line[] = [
   line('r7', a1, { client: 'Lucía', quantity: 1, waiting: 0, denied: 1, state: 'denied', version: 1, color: 'Verde' }),
   line('r8', a6, { origin: 'manual', client: null, seller: null, size: null, color: null, quantity: 2, waiting: 0, confirmed: 2, state: 'confirmed',
     photo: { sha: PHOTO('a6'), role: 'manual' }, requestPhotos: [], reason: 'El proveedor la ofreció al recoger', version: 1 }),
+  line('r9', a5, { client: 'Lupe', clientResolution: 'ambiguous', clientCandidates: 3, size: 'M', color: 'Blanco', quantity: 1, waiting: 1,
+    actionable: false, attention: true, missing: ['client_ambiguous'], createdAt: now - 90 * 60_000 }),
 ];
+// Synthetic directory answer: invented names, only the clients that match what was written.
+export const CLIENTS: ClientSearch = { available: true, written: 'Lupe', revision: 'rev-r9', version: '1', current: { id: null, official: null, resolution: 'ambiguous' },
+  items: [
+    { id: 'cli_1', label: 'Guadalupe Rentería Soto', reason: 'diminutive_full', strong: false },
+    { id: 'cli_2', label: 'Lupita Arredondo', reason: 'diminutive', strong: false },
+    { id: 'cli_3', label: 'Guadalupe Islas', reason: 'diminutive', strong: false },
+  ] };
+export const ALIASES: AliasProposals = { version: '1', items: [
+  { id: 'alias_1', alias: 'Mafer', official: 'María Fernanda de la Garza Villaseñor', client_id: 'cli_mf', seller: { id: 'sel_a', name: 'Lupita' },
+    recorded: new Date(now - 2 * H).toISOString() },
+  { id: 'alias_2', alias: 'la güera de Zapopan', official: 'Rosa Elena Quintero', client_id: 'cli_4', seller: { id: 'sel_b', name: 'Vendedora ···5678' },
+    recorded: new Date(now - 26 * H).toISOString() },
+] };
 
 export const HOME: Home = {
   agent: { state: 'active', checked: new Date(now - 4 * 60_000).toISOString(), message: 'Observando y organizando mensajes nuevos.', mode: 'auto' },
@@ -227,6 +243,14 @@ export function mockOpsApi(scenario: Scenario = 'data'): Partial<OpsApi> {
     cycle: () => delay(CYCLE),
     notices: () => delay(empty ? { ...NOTICES, batches: [], history: [], awaitingClient: 0 } : NOTICES),
     suppliers: () => delay(SUPPLIERS),
+    clients: (q: { q?: string; request?: string }) => {
+      const text = (q.q ?? '').toLowerCase();
+      return delay<ClientSearch>(empty ? { ...CLIENTS, items: [] } :
+        { ...CLIENTS, items: text ? CLIENTS.items.filter(c => c.label.toLowerCase().includes(text)) : CLIENTS.items });
+    },
+    aliases: () => delay<AliasProposals>(empty ? { ...ALIASES, items: [] } : ALIASES),
+    identifyClient: () => timer(400).pipe(map(() => ({ reviewId: 'identity-1' }))),
+    decideAlias: write,
     photo: (s: string) => {
       const key = photoIndex.get(s) ?? 'a1';
       return of(new Blob([garmentSvg(key)], { type: 'image/svg+xml' }));

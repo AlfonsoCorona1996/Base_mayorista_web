@@ -69,12 +69,13 @@ const MISSING: Record<string, string> = {
   quantity_not_literal: 'Cantidad no escrita literalmente', contradicts_exact_photo: 'La foto apunta a otro producto',
   photo_in_several_publications: 'La foto aparece en varias publicaciones', publication_unavailable: 'Publicación no disponible',
   product_not_in_catalog: 'Producto sin publicación', client_model_proposed: 'Clienta propuesta por el agente',
+  client_identity_conflict: 'Contradice la clienta ya identificada',
   inherited_after_product_change: 'Cambió el producto: confirma talla, color y cantidad',
   color_requirement_unknown: 'Sin confirmar si el color aplica',
 };
 export const missingLabel = (code: string) => MISSING[code] ?? code.replaceAll('_', ' ');
 
-const DRIFT: Record<string, string> = { revision: 'la interpretación', productId: 'el producto', client: 'la clienta',
+const DRIFT: Record<string, string> = { revision: 'la interpretación', productId: 'el producto', client: 'la clienta', clientId: 'la clienta identificada',
   size: 'la talla', color: 'el color', quantity: 'la cantidad' };
 export const driftLabel = (field: string) => DRIFT[field] ?? field;
 
@@ -85,3 +86,14 @@ export const pendingLabel = (code: string) => PENDING[code] ?? code;
 
 export const variantText = (size: string | null, color: string | null) =>
   [size ? 'Talla ' + size : null, color].filter(Boolean).join(', ') || 'Variante sin definir';
+
+/** Why a directory client matches what was written. */
+const MATCH: Record<string, string> = {
+  exact_full: 'Nombre completo', alias_seller: 'Alias de esta vendedora', alias: 'Alias aprobado', partial_full: 'Nombre y apellido',
+  diminutive_full: 'Diminutivo y apellido', typo_full: 'Escritura parecida', alias_other_seller: 'Alias de otra vendedora', first_name: 'Mismo nombre',
+  diminutive: 'Diminutivo del nombre', typo_first_name: 'Nombre parecido', seller_history: 'Ya compró con esta vendedora',
+};
+export const matchLabel = (reason: string) => MATCH[reason] ?? 'Coincidencia';
+/** Client codes that a quick identification resolves. */
+export const CLIENT_CODES = ['client_missing', 'client_ambiguous', 'client_unresolved', 'client_model_proposed', 'client_identity_conflict',
+  'client_alternatives', 'client_not_literal'];

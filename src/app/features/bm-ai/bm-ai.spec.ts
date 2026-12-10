@@ -12,7 +12,9 @@ import { Line } from './data/ops-models';
 import { HomePage } from './pages/home';
 import { BmAiShell } from './pages/shell';
 import { RequestsPage } from './pages/requests';
-import { LINES, mockOpsApi } from './testing/ops-fixtures';
+import { CLIENTS, LINES, mockOpsApi } from './testing/ops-fixtures';
+import { BmClientPicker } from './ui/client-picker';
+import { BmAliasReview } from './ui/alias-review';
 import { BmPieces } from './ui/pieces';
 import { DecisionIntent, BmRequestRow } from './ui/request-row';
 import { toCents } from './ui/cost-editor';
@@ -155,6 +157,76 @@ describe('Base Mayorista AI V1', () => {
     const text = fixture.nativeElement.textContent as string;
     expect(text).toContain('Cambió en el grupo después de decidir: la interpretación, la talla');
     expect(text).toContain('Revisar y confirmar');
+  });
+
+  describe('clientas del directorio', () => {
+    const r3 = LINES.find(l => l.id === 'r3')!;
+    const r9 = LINES.find(l => l.id === 'r9')!;
+    function rowOf(line: Line) {
+      TestBed.configureTestingModule({ imports: [BmRequestRow], providers: [{ provide: OpsApi, useValue: mockOpsApi() }, { provide: OPS_SESSION_KEY, useValue: () => 'spec' }] });
+      const fixture = TestBed.createComponent(BmRequestRow);
+      fixture.componentRef.setInput('line', line);
+      fixture.detectChanges();
+      return fixture;
+    }
+
+    it('muestra el nombre oficial y conserva lo escrito en el chat', () => {
+      const text = rowOf(r3).nativeElement.textContent as string;
+      expect(text).toContain('María Fernanda de la Garza Villaseñor');
+      expect(text).toContain('escrito: «Mafer»');
+    });
+
+    it('una clienta ambigua se resuelve con «Elegir clienta», sin decidir piezas', () => {
+      const fixture = rowOf(r9);
+      const root: HTMLElement = fixture.nativeElement;
+      let asked = 0;
+      fixture.componentInstance.identify.subscribe(() => asked++);
+      expect(root.querySelector('button.btn.ok, button.btn.no')).toBeNull();
+      const button = Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find(b => b.textContent?.includes('Elegir clienta'));
+      expect(button).toBeDefined();
+      button!.click();
+      expect(asked).toBe(1);
+    });
+
+    it('el selector envía la clienta elegida con la revisión vista, o conserva el nombre sin crear ficha', async () => {
+      const bodies: unknown[] = [];
+      const api = { ...mockOpsApi(), clients: () => of(CLIENTS),
+        identifyClient: (_id: string, body: unknown) => { bodies.push(body); return of({ reviewId: 'identity-1' }); } };
+      TestBed.configureTestingModule({ imports: [BmClientPicker], providers: [{ provide: OpsApi, useValue: api }, { provide: OPS_SESSION_KEY, useValue: () => 'spec' }] });
+      const fixture = TestBed.createComponent(BmClientPicker);
+      fixture.componentRef.setInput('line', r9);
+      let done = 0;
+      fixture.componentInstance.done.subscribe(() => done++);
+      fixture.detectChanges();
+      await flush(); fixture.detectChanges();
+      const root: HTMLElement = fixture.nativeElement;
+      const rows = Array.from(root.querySelectorAll<HTMLButtonElement>('button.row'));
+      expect(rows.length).toBe(3);
+      expect(root.textContent).toContain('Diminutivo y apellido');
+      rows[0].click();
+      await flush(); fixture.detectChanges();
+      Array.from(root.querySelectorAll<HTMLButtonElement>('button.keep'))[0].click();
+      await flush();
+      expect(bodies).toEqual([
+        { revision: 'rev-r9', client: 'Guadalupe Rentería Soto', client_id: 'cli_1' },
+        { revision: 'rev-r9', client: 'Lupe', client_id: null },
+      ]);
+      expect(done).toBe(2);
+    });
+
+    it('los nombres por aprender se aprueban o descartan uno por uno', async () => {
+      const decisions: unknown[] = [];
+      const api = { ...mockOpsApi(), decideAlias: (body: unknown) => { decisions.push(body); return of({ batch: 'b', seq: 1, replayed: false }); } };
+      TestBed.configureTestingModule({ imports: [BmAliasReview], providers: [{ provide: OpsApi, useValue: api }, { provide: OPS_SESSION_KEY, useValue: () => 'spec' }] });
+      const fixture = TestBed.createComponent(BmAliasReview);
+      fixture.detectChanges();
+      await flush(); fixture.detectChanges();
+      const root: HTMLElement = fixture.nativeElement;
+      expect(root.textContent).toContain('«Mafer»');
+      root.querySelector<HTMLButtonElement>('button.btn.ok')!.click();
+      await flush();
+      expect(decisions).toEqual([{ proposal: 'alias_1', decision: 'approve' }]);
+    });
   });
 
   describe('pantallas en los cinco tamaños', () => {
