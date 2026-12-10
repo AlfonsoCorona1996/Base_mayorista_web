@@ -7,7 +7,7 @@ export const environment = {
   aiApiBaseUrl: "https://api.base-mayorista.com",
   // observerAi: interruptor de publicación de Base Mayorista AI. En producción solo lo cambia un despliegue (no se
   // puede activar desde el navegador); el servidor tiene además su propio apagado inmediato.
-  featureFlags: { observerAi: false, returnsV2: true, inventoryProductsV2: true, customerCrmV2: true },
+  featureFlags: { observerAi: true, returnsV2: true, inventoryProductsV2: true, customerCrmV2: true },
   // Mediciones de carga solo en memoria del navegador. Tambien se activan con ?perf=1.
   perfMetrics: false,
   firebase: {
