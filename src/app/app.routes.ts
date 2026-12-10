@@ -1,5 +1,6 @@
 import { EnvironmentInjector, inject } from '@angular/core';
 import { ResolveFn, Routes, UrlMatcher } from '@angular/router';
+import { observerGuard } from "./core/observer-access";
 import { adminGuard } from "./core/admin.guard";
 import { permissionGuard } from "./core/permission.guard";
 import { authzGuard } from "./core/authz.guard";
@@ -43,6 +44,10 @@ export const routes: Routes = [
     canActivateChild: [adminGuard],
     loadComponent: () => import("./features/main/main-layout").then((m) => m.default),
     children: [
+      {
+        path: "ai", canActivate: [observerGuard],
+        loadChildren: () => import("./features/bm-ai/bm-ai.routes").then(m => m.BM_AI_ROUTES),
+      },
       {
         path: "dashboard",
         canActivate: [permissionGuard],

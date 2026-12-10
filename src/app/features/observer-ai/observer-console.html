@@ -1,0 +1,87 @@
+<main class="console">
+  <header class="heading">
+    <div><p class="eyebrow">Base Mayorista AI · Piloto TEST</p><h1>Centro de control del observador</h1></div>
+    <button type="button" (click)="refresh()" [disabled]="loading() || !!selected()">Actualizar</button>
+  </header>
+  @if (notice()) { <p role="status">{{ notice() }}</p> }
+  @if (loading()) { <p role="status">Cargando resultados del piloto…</p> }
+  @if (error()) { <p role="alert">{{ error() }}</p> }
+  @if (data(); as d) {
+    @if (d.observer; as o) {
+      <section aria-label="Estado del observador" class="summary">
+        <div><strong>{{ o.mode === 'dry-run' ? 'Modo de observación' : 'Modo automático' }}</strong>
+          <p>Última comprobación {{ o.checked | date:'dd/MM/yyyy HH:mm' }}</p></div>
+        <div><strong>{{ o.ready }}</strong><p>Unidades listas</p></div>
+        <div><strong>{{ o.calls }} llamadas</strong><p>{{ o.tokens }} tokens en el día UTC</p></div>
+        <div><strong>{{ o.errors }}</strong><p>Intentos con error o inciertos</p></div>
+        @if (o.halt) { <p>Motivo de pausa · {{ o.halt }}</p> }
+        @if (o.failed) { <p>Falló el último ciclo. Datos del último reporte disponible.</p> }
+      </section>
+    } @else { <p>El observador todavía no tiene un reporte de ciclo.</p> }
+    <nav aria-label="Resultados del observador" class="tabs">
+      @for (t of tabs; track t.id) {
+        <button type="button" [attr.aria-current]="section() === t.id ? 'page' : null" (click)="tab(t.id)">
+          {{ t.name }} ({{ d[t.id].length }})
+        </button>
+      }
+    </nav>
+    @if (selected(); as item) {
+      @if (section(); as kind) {
+        @if (kind !== 'purchases') {
+          <button type="button" (click)="selected.set(null)">Volver a la lista</button>
+          <app-review-panel [kind]="kind" [item]="item" [publications]="d.publications" (saved)="saved($event)" />
+        }
+      }
+    } @else {
+      @switch (section()) {
+        @case ('publications') {
+          <h2>Publicaciones y fichas preliminares</h2>
+          <div class="cards">
+            @for (p of d.publications; track p.id) {
+              <article><h3>{{ p.label }}</h3><p>{{ label(p.status) }} · {{ p.photos }} fotografías</p>
+                @if (p.recognition) { <p>Reconocimiento · {{ label(p.recognition) }}</p> }
+                @if (p.sizes.length) { <p>Tallas anunciadas · {{ p.sizes.join(', ') }}</p> }
+                @if (p.prices.length) { <p>Precios anunciados · {{ p.prices.join(', ') }}</p> }
+                @for (r of p.reasons; track $index) { <p>{{ label(r) }}</p> }
+                <button type="button" (click)="selected.set(p)">Ver ficha y fotografías</button>
+              </article>
+            } @empty { <p>Todavía no hay publicaciones en el alcance del piloto.</p> }
+          </div>
+        }
+        @case ('requests') {
+          <h2>Solicitudes detectadas</h2>
+          @if (d.awaiting) { <p>{{ d.awaiting }} líneas pendientes de interpretación.</p> }
+          <div class="cards">
+            @for (r of d.requests; track r.id) {
+              <article><h3>{{ r.label }}</h3><p>{{ label(r.status) }} · Vínculo {{ label(r.link) }}</p>
+                <p>Talla {{ r.size ?? 'por identificar' }} · Color {{ r.color ?? 'por identificar' }}</p>
+                <p>Cantidad {{ r.quantity ?? 'por identificar' }} · {{ label(r.quantityState) }}</p>
+                @for (reason of r.reasons; track $index) { <p>{{ label(reason) }}</p> }
+                <button type="button" (click)="selected.set(r)">Revisar solicitud</button>
+              </article>
+            } @empty { <p>Todavía no hay solicitudes interpretadas.</p> }
+          </div>
+        }
+        @case ('purchases') {
+          <h2>Consolidado preliminar de compras</h2>
+          <div class="cards">
+            @for (p of d.purchases; track p.id) {
+              <article><h3>{{ p.label }}</h3>
+                @for (b of buckets; track b.key) {
+                  @if (p[b.key].length) { <h4>{{ b.title }}</h4>
+                    @for (v of p[b.key]; track $index) {
+                      <p>Talla {{ v.size ?? 'por definir' }} · Color {{ v.color ?? 'por definir' }} · {{ v.pieces }} piezas explícitas o confirmadas
+                        @if (v.inferred) { · {{ v.inferred }} inferidas }
+                        @if (v.unknown) { · {{ v.unknown }} líneas sin cantidad }
+                      </p>
+                    }
+                  }
+                }
+              </article>
+            } @empty { <p>Todavía no hay demanda consolidada.</p> }
+          </div>
+        }
+      }
+    }
+  }
+</main>

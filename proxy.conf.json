@@ -1,4 +1,5 @@
 {
+  "/api/experimental/v1/ai/**": { "target": "http://127.0.0.1:4317" },
   "/__storage_proxy/**": {
     "target": "https://firebasestorage.googleapis.com",
     "secure": true,

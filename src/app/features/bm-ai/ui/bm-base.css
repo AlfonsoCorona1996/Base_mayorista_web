@@ -1,0 +1,117 @@
+/* Base Mayorista AI · visual base. Keeps the app identity (Inter, slate ink, blue accent, soft surfaces) with
+   semantic colors that always travel with an icon and a word. Spacing uses the global --ui-space-* scale. */
+:host {
+  --bm-ink: #0f172a;
+  --bm-ink-2: #334155;
+  --bm-muted: #5b6779;
+  --bm-canvas: #f3f5fa;
+  --bm-surface: #ffffff;
+  --bm-surface-2: #f8f9fc;
+  --bm-line: rgba(15, 23, 42, 0.1);
+  --bm-line-strong: rgba(15, 23, 42, 0.18);
+  --bm-accent: #0b63ce;
+  --bm-accent-tint: #e8f1fd;
+  --bm-ok: #0f7b4f;
+  --bm-ok-tint: #e6f4ec;
+  --bm-no: #c4231a;
+  --bm-no-tint: #fdeceb;
+  --bm-warn: #8f5300;
+  --bm-warn-tint: #fff3dc;
+  --bm-wait: #475569;
+  --bm-wait-tint: #eef2f7;
+  --bm-photo-bg: #eceff4;
+  --bm-shadow-raised: 0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.08);
+  --bm-t-title: 1.625rem;
+  --bm-t-section: 1.25rem;
+  --bm-t-product: 1.0625rem;
+  --bm-t-body: 0.9375rem;
+  --bm-t-meta: 0.8125rem;
+  display: block;
+  min-width: 0;
+  color: var(--bm-ink);
+  font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: var(--bm-t-body);
+  line-height: 1.45;
+}
+
+* { box-sizing: border-box; }
+h1, h2, h3, h4, p, ul, ol, figure, dl, dd { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+img { display: block; max-width: 100%; }
+.num, data, .money { font-variant-numeric: tabular-nums; }
+.icon {
+  font-family: 'Material Symbols Rounded';
+  font-weight: normal; font-style: normal; font-size: 20px; line-height: 1;
+  display: inline-block; flex: none; letter-spacing: normal; text-transform: none; white-space: nowrap;
+  /* Glyphs are square; while the font loads (or if it fails) the ligature text is clipped instead of overflowing. */
+  width: 1em; height: 1em; overflow: hidden;
+  font-variation-settings: 'FILL' 0, 'wght' 500, 'GRAD' 0, 'opsz' 20;
+  -webkit-font-smoothing: antialiased; user-select: none;
+}
+.icon.fill { font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 20; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Buttons: one primary per region; decisions use their semantic colors. */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--ui-space-8);
+  min-height: var(--ui-touch-target-min); min-width: var(--ui-touch-target-min); padding: 0 var(--ui-space-16);
+  border: 1px solid var(--bm-line-strong); border-radius: var(--ui-radius-md); background: var(--bm-surface);
+  color: var(--bm-ink); font: inherit; font-weight: 600; cursor: pointer; text-decoration: none;
+  transition: background-color .15s ease, border-color .15s ease, transform .1s ease;
+}
+.btn:hover:not(:disabled) { border-color: var(--bm-ink-2); }
+.btn:active:not(:disabled) { transform: scale(0.98); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn.primary { background: var(--bm-accent); border-color: var(--bm-accent); color: #fff; }
+.btn.primary:hover:not(:disabled) { background: #0956b4; }
+.btn.ok { background: var(--bm-ok); border-color: var(--bm-ok); color: #fff; }
+.btn.ok:hover:not(:disabled) { background: #0b6641; }
+.btn.no { background: var(--bm-surface); border-color: color-mix(in srgb, var(--bm-no) 45%, white); color: var(--bm-no); }
+.btn.no:hover:not(:disabled) { background: var(--bm-no-tint); border-color: var(--bm-no); }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--bm-accent); padding-inline: var(--ui-space-12); }
+.btn.ghost:hover:not(:disabled) { background: var(--bm-accent-tint); border-color: transparent; }
+.btn.danger { color: var(--bm-no); }
+.btn.block { width: 100%; }
+.btn.lg { min-height: var(--ui-control-height-comfortable); }
+.btn.icon-only { padding: 0; width: var(--ui-touch-target-min); }
+:focus-visible { outline: 3px solid color-mix(in srgb, var(--bm-accent) 70%, white); outline-offset: 2px; border-radius: 6px; }
+
+/* Status tag: icon + word; color only reinforces. */
+.tag {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 2px 8px 2px 6px;
+  border-radius: var(--ui-radius-pill); font-size: var(--bm-t-meta); font-weight: 600; line-height: 1.2; white-space: nowrap;
+}
+.tag .icon { font-size: 16px; }
+.tag.ok { background: var(--bm-ok-tint); color: var(--bm-ok); }
+.tag.no { background: var(--bm-no-tint); color: var(--bm-no); }
+.tag.warn { background: var(--bm-warn-tint); color: var(--bm-warn); }
+.tag.wait { background: var(--bm-wait-tint); color: var(--bm-wait); }
+.tag.muted { background: var(--bm-surface-2); color: var(--bm-muted); }
+.tag.accent { background: var(--bm-accent-tint); color: var(--bm-accent); }
+
+.meta { color: var(--bm-muted); font-size: var(--bm-t-meta); }
+.section-title { font-size: var(--bm-t-section); font-weight: 700; letter-spacing: -0.01em; }
+
+/* Form fields: visible labels, 16 px text to avoid zoom on iOS. */
+.field { display: grid; gap: var(--ui-space-8); min-width: 0; }
+.field > span { font-weight: 600; font-size: var(--bm-t-meta); color: var(--bm-ink-2); }
+.input {
+  width: 100%; min-height: var(--ui-control-height-comfortable); padding: 0 var(--ui-space-12);
+  border: 1px solid var(--bm-line-strong); border-radius: var(--ui-radius-md); background: var(--bm-surface);
+  color: var(--bm-ink); font: inherit; font-size: 1rem;
+}
+textarea.input { min-height: 88px; padding: var(--ui-space-12); resize: vertical; }
+.input:focus-visible { outline-offset: 0; border-color: var(--bm-accent); }
+.hint { font-size: var(--bm-t-meta); color: var(--bm-muted); }
+.error-text { font-size: var(--bm-t-meta); color: var(--bm-no); font-weight: 600; }
+
+.skeleton {
+  background: linear-gradient(90deg, #e9edf3 0%, #f4f6f9 40%, #e9edf3 80%); background-size: 200% 100%;
+  animation: bm-shimmer 1.4s ease-in-out infinite; border-radius: var(--ui-radius-sm);
+}
+@keyframes bm-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; }
+  .btn { transition: none; }
+  .btn:active:not(:disabled) { transform: none; }
+}

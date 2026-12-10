@@ -1,9 +1,13 @@
+declare const BM_OBSERVER_LOCAL: boolean;
+
 export const environment = {
   production: false,
   // URL base del backend que expone /admin/users/*
   // Ejemplo: "https://api.tudominio.com"
   adminApiBaseUrl: "https://api.base-mayorista.com",
-  featureFlags: { returnsV2: true, inventoryProductsV2: true, customerCrmV2: true },
+  // Base Mayorista AI en desarrollo: mismo origen, el proxy local lo envía a 127.0.0.1:4317.
+  aiApiBaseUrl: "",
+  featureFlags: { observerAi: typeof BM_OBSERVER_LOCAL !== "undefined" && BM_OBSERVER_LOCAL, returnsV2: true, inventoryProductsV2: true, customerCrmV2: true },
   // Mediciones de carga solo en memoria del navegador. Tambien se activan con ?perf=1.
   perfMetrics: false,
   // adminApiBaseUrl: "http://localhost:3000",

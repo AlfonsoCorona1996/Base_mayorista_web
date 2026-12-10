@@ -28,6 +28,12 @@
             <span>Dashboard</span>
           </a>
           }
+          @if (observerAccess.showInMenu()) {
+          <a routerLink="/main/ai" routerLinkActive="active" (click)="closeMenu()">
+            <span class="menu-item-icon material-symbols-rounded" aria-hidden="true">visibility</span>
+            <span>Base Mayorista AI</span>
+          </a>
+          }
           @if (can('validacion')) {
           <a routerLink="/main/validacion" routerLinkActive="active" (click)="closeMenu()">
             <span class="menu-item-icon material-symbols-rounded" aria-hidden="true">fact_check</span>

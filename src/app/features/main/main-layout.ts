@@ -2,6 +2,7 @@ import { Component, HostListener, computed, inject, signal, ChangeDetectionStrat
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from "@angular/router";
 import { filter } from "rxjs";
+import { ObserverAccess } from "../../core/observer-access";
 import { AuthService } from "../../core/auth.service";
 import { AccessService, AppPermission } from "../../core/access.service";
 import { AuditService } from "../../core/audit.service";
@@ -25,6 +26,7 @@ export default class MainLayoutPage {
   openGroups = signal<Record<string, boolean>>(this.loadGroupState());
   currentUrl = signal("");
 
+  readonly observerAccess = inject(ObserverAccess);
   private auth = inject(AuthService);
   private router = inject(Router);
   access = inject(AccessService);
