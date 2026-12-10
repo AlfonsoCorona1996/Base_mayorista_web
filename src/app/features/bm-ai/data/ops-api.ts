@@ -1,6 +1,7 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
+import { environment } from '../../../../environments/environment';
 import {
   CycleDetail, CycleList, Decision, DecisionResult, Home, LinePage, ManualItem, Notices, ProductPage, ProductDetail, Pulse, Purchases,
   SupplierRef, Suppliers, WriteResult, Line, ClientSearch, AliasProposals,
@@ -13,7 +14,7 @@ type Query = Record<string, string | number | null | undefined>;
 @Injectable({ providedIn: 'root' })
 export class OpsApi {
   private readonly http = inject(HttpClient);
-  private readonly base = '/api/experimental/v1/ai/ops';
+  private readonly base = environment.aiApiBaseUrl.replace(/\/+$/, '') + '/api/experimental/v1/ai/ops';
   private readonly headers = { 'X-Business-Id': 'bm', 'ngsw-bypass': 'true' };
 
   private get<T>(path: string, query: Query = {}): Observable<T> {

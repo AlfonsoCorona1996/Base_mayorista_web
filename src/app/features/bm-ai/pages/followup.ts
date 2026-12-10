@@ -152,12 +152,13 @@ export class FollowupPage {
   busy(id: string) { return this.actions.busy().has(id); }
   status(i: NoticeItem) { return STATUS[i.status]; }
   outcome(i: NoticeItem) {
+    if (i.withdrawn) return 'Ya no le corresponde';
     if (i.confirmed && i.denied) return `${i.confirmed} conseguidas, ${i.denied} agotadas`;
     if (i.confirmed) return i.confirmed === i.quantity ? 'Confirmado' : `${i.confirmed} de ${i.quantity} confirmadas`;
     if (i.denied) return i.denied === i.quantity ? 'Agotado' : `${i.denied} de ${i.quantity} agotadas`;
     return 'En revisión';
   }
-  outcomeTone(i: NoticeItem) { return i.denied && !i.confirmed ? 'no' : i.confirmed && !i.denied ? 'ok' : 'warn'; }
+  outcomeTone(i: NoticeItem) { return i.withdrawn ? 'muted' : i.denied && !i.confirmed ? 'no' : i.confirmed && !i.denied ? 'ok' : 'warn'; }
 
   load() {
     this.api.notices().pipe(takeUntilDestroyed(this.destroy)).subscribe({

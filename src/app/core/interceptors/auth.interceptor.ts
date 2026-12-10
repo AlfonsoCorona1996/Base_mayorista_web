@@ -13,6 +13,8 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   if (!currentUser) return next(req);
 
   const isMultipart = typeof FormData !== "undefined" && req.body instanceof FormData;
+  // Binary bodies (p. ej. una foto) conservan su propio Content-Type.
+  const isBinary = (typeof Blob !== "undefined" && req.body instanceof Blob) || req.body instanceof ArrayBuffer;
 
   return from(currentUser.getIdToken()).pipe(
     switchMap((token) =>
@@ -20,7 +22,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
         req.clone({
           setHeaders: {
             // El navegador debe generar el boundary de multipart/form-data.
-            ...(!isMultipart ? { "Content-Type": "application/json" } : {}),
+            ...(!isMultipart && !isBinary ? { "Content-Type": "application/json" } : {}),
             Authorization: `Bearer ${token}`,
           },
         }),

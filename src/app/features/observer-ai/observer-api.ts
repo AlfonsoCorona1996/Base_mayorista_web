@@ -1,5 +1,6 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
+import { environment } from '../../../environments/environment';
 
 export type Kind = 'publications' | 'requests';
 export interface Item { id: string; label: string; status: string; reasons: string[] }
@@ -32,7 +33,7 @@ export interface Review {
 @Injectable({ providedIn: 'root' })
 export class ObserverApi {
   private readonly http = inject(HttpClient);
-  private readonly base = '/api/experimental/v1/ai';
+  private readonly base = environment.aiApiBaseUrl.replace(/\/+$/, '') + '/api/experimental/v1/ai';
   private readonly headers = { 'X-Business-Id': 'bm', 'ngsw-bypass': 'true' };
   dashboard() { return this.http.get<Dashboard>(this.base + '/dashboard', { headers: this.headers }); }
   detail(kind: Kind, id: string) { return this.http.get<Detail>(this.resource(kind, id), { headers: this.headers }); }

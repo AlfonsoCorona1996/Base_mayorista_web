@@ -100,6 +100,8 @@ export interface NoticeItem {
   id: string; line: string; kind: 'result' | 'update'; confirmed: number; denied: number; quantity: number | null;
   seller: string; client: string | null; product: string | null; photo: string | null; size: string | null; color: string | null;
   createdAt: string; status: NoticeStatus; sent: { at: string; actor: string } | null; informed: { at: string } | null; sellerName?: string;
+  /** Correction of something already communicated: what the previous notice said, or that it no longer applies to this seller. */
+  previous?: { client: string | null; product: string | null; size: string | null; color: string | null } | null; withdrawn?: boolean;
 }
 export interface Notices {
   mode: 'simulation'; batches: { seller: SellerRef; items: NoticeItem[]; message: string; channel: string }[];

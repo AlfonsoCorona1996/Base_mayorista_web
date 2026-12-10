@@ -23,7 +23,8 @@ interface Tab { path: string; label: string; icon: string; exact: boolean; badge
             <span class="tile" aria-hidden="true"><span class="icon">{{ chrome.page()?.icon ?? 'deployed_code' }}</span></span>
             <div class="titles">
               <p class="brand">Base Mayorista AI</p>
-              <h1>{{ chrome.page()?.title ?? 'Base Mayorista AI' }}</h1>
+              <h1>{{ chrome.page()?.title ?? 'Base Mayorista AI' }}
+                <span class="pilot" title="Entorno experimental: no crea pedidos, pagos, inventario ni mensajes reales.">Piloto</span></h1>
               @if (chrome.page()?.subtitle; as s) { <p class="sub">{{ s }}</p> }
             </div>
             @if (chrome.page()?.action; as a) {
@@ -79,6 +80,8 @@ interface Tab { path: string; label: string; icon: string; exact: boolean; badge
     .tile { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: var(--bm-accent-tint); color: var(--bm-accent); }
     .tile .icon { font-size: 28px; }
     .titles { min-width: 0; }
+    .pilot { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: var(--ui-radius-pill); vertical-align: 3px;
+      background: var(--bm-wait-tint); color: var(--bm-ink-2); font-size: 0.6875rem; font-weight: 600; letter-spacing: 0; }
     .brand { display: none; color: var(--bm-accent); font-weight: 700; font-size: 0.8125rem; }
     h1 { font-size: var(--bm-t-title); font-weight: 800; letter-spacing: -0.025em; line-height: 1.1; overflow-wrap: anywhere; }
     .sub { display: none; color: var(--bm-muted); margin-top: 2px; font-size: var(--bm-t-meta); }
