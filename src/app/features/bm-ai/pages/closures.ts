@@ -49,6 +49,17 @@ interface ProductGroup { key: string; title: string | null; photo: string | null
             <h2 class="page-title">{{ d.cycle.label }}</h2>
             <p class="dates"><span><span class="icon" aria-hidden="true">payments</span>Cierre y pago <strong>{{ d.cycle.close | bmDay }}</strong></span>
               <span><span class="icon" aria-hidden="true">local_shipping</span>Recolección <strong>{{ d.cycle.pickup | bmDay }}</strong></span></p>
+            @if (d.cycle.schedule.length > 1) {
+              <details class="history">
+                <summary>Fechas anteriores ({{ d.cycle.schedule.length - 1 }})</summary>
+                <ol>
+                  @for (s of d.cycle.schedule.slice(0, -1); track $index; let i = $index) {
+                    <li>Cierre {{ s.close | bmDay }}, recolección {{ s.pickup | bmDay }}
+                      @if (d.cycle.schedule[i + 1].reason; as r) { <span class="meta">· cambió: {{ r }}</span> }</li>
+                  }
+                </ol>
+              </details>
+            }
           </div>
           @if (d.cycle.status === 'open') {
             <div class="head-actions">
@@ -93,7 +104,11 @@ interface ProductGroup { key: string; title: string | null; photo: string | null
               </ul>
             } @else { <p class="hint pad">Sin piezas decididas todavía.</p> }
             <dl class="foot num">
-              <div><dt>Estimado</dt><dd>{{ s.total.cents | bmMoney }}@if (!s.total.complete) { <span class="inc">incompleto</span> }</dd></div>
+              <div><dt>{{ s.status === 'closed' ? 'Cierre' : 'Estimado' }}</dt><dd>{{ s.total.cents | bmMoney }}@if (!s.total.complete) { <span class="inc">incompleto</span> }</dd></div>
+              @if (s.adjustments.length) {
+                <div><dt>Ajustes</dt><dd>{{ s.adjustmentTotal.cents | bmMoney }}</dd></div>
+                <div><dt>Total con ajustes</dt><dd>{{ s.totalWithAdjustments.cents | bmMoney }}@if (!s.totalWithAdjustments.complete) { <span class="inc">incompleto</span> }</dd></div>
+              }
               @if (s.final; as f) {
                 <div><dt>Pagado registrado</dt><dd>{{ f.cents | bmMoney }}</dd></div>
                 <div><dt>Diferencia</dt><dd [class.bad]="(s.difference ?? 0) !== 0">{{ s.difference == null ? 'No calculable' : (s.difference | bmMoney) }}</dd></div>
@@ -222,6 +237,9 @@ interface ProductGroup { key: string; title: string | null; photo: string | null
     .dates > span { display: inline-flex; align-items: center; gap: 6px; }
     .dates .icon { font-size: 18px; color: var(--bm-muted); }
     .head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .history { margin-top: 6px; font-size: var(--bm-t-meta); color: var(--bm-ink-2); }
+    .history summary { min-height: 32px; display: inline-flex; align-items: center; cursor: pointer; color: var(--bm-accent); font-weight: 600; }
+    .history ol { display: grid; gap: 4px; padding-left: 4px; }
     .total { display: grid; gap: 4px; justify-items: start; padding: var(--ui-space-16); margin-bottom: var(--ui-space-16); border-radius: var(--ui-radius-xl);
       background: var(--bm-ink); color: #fff; }
     .total .meta, .total .hint { color: #cbd5e1; }

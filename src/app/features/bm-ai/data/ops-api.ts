@@ -2,7 +2,7 @@ import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http'
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
-  CycleDetail, CycleList, Decision, Home, LinePage, ManualItem, Notices, ProductPage, ProductDetail, Pulse, Purchases,
+  CycleDetail, CycleList, Decision, DecisionResult, Home, LinePage, ManualItem, Notices, ProductPage, ProductDetail, Pulse, Purchases,
   SupplierRef, Suppliers, WriteResult, Line,
 } from './ops-models';
 
@@ -46,7 +46,9 @@ export class OpsApi {
   setCost(product: string, body: { version: number; cents: number | null; state: 'corrected' | 'final'; variant?: { size: string | null; color: string | null } | null }, key: string) {
     return this.post('/products/' + encodeURIComponent(product) + '/cost', body, key);
   }
-  decide(decisions: Decision[], key: string, note: string | null = null) { return this.post('/requests/decisions', { decisions, note }, key); }
+  decide(decisions: Decision[], key: string, note: string | null = null) {
+    return this.post<DecisionResult>('/requests/decisions', { decisions, note }, key);
+  }
   openCycle(body: { close: string; pickup: string }, key: string) { return this.post<WriteResult & { cycle: string }>('/cycles', body, key); }
   reschedule(cycle: string, body: { version: number; close: string; pickup: string; reason: string | null }, key: string) {
     return this.post('/cycles/' + encodeURIComponent(cycle) + '/schedule', body, key);

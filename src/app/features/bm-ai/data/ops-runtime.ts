@@ -1,7 +1,16 @@
-import { DestroyRef, Injectable, NgZone, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, InjectionToken, NgZone, inject, signal } from '@angular/core';
+import { AuthService } from '../../../core/auth.service';
+import { BusinessScopeService } from '../../../core/business-scope.service';
 import { firstValueFrom } from 'rxjs';
 import { OpsApi } from './ops-api';
 import { AgentStatus } from './ops-models';
+
+/** Identity of the session that may see the photos: the user and the business. */
+export const OPS_SESSION_KEY = new InjectionToken<() => string>('OPS_SESSION_KEY', { providedIn: 'root', factory: () => {
+  const auth = inject(AuthService);
+  const scope = inject(BusinessScopeService);
+  return () => `${auth.uid() ?? ''}|${scope.scope()}`;
+} });
 
 // Photos are content-addressed (SHA-256) and served only to an authorized session, so they cannot be <img src>
 // URLs: they are fetched with the session headers and kept as object URLs. At most four downloads run at once;
@@ -9,12 +18,17 @@ import { AgentStatus } from './ops-models';
 @Injectable({ providedIn: 'root' })
 export class OpsPhotos {
   private readonly api = inject(OpsApi);
+  private readonly session = inject(OPS_SESSION_KEY);
+  private sessionKey: string | null = null;
   private readonly cache = new Map<string, Promise<string>>();
   private readonly queue: (() => void)[] = [];
   private active = 0;
   private readonly max = 240;
 
   url(sha: string, size: 'thumb' | 'full' = 'thumb'): Promise<string> {
+    // Another user or business must never reuse images loaded for the previous session.
+    const session = this.session();
+    if (session !== this.sessionKey) { this.clear(); this.sessionKey = session; }
     const key = sha + ':' + size;
     const hit = this.cache.get(key);
     if (hit) { this.cache.delete(key); this.cache.set(key, hit); return hit; }
@@ -25,6 +39,11 @@ export class OpsPhotos {
     this.cache.set(key, job);
     this.trim();
     return job;
+  }
+
+  clear() {
+    for (const job of this.cache.values()) job.then(url => URL.revokeObjectURL(url), () => undefined);
+    this.cache.clear();
   }
 
   private slot(): Promise<void> {

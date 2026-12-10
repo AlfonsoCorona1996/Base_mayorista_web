@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
 import { ObserverAccess } from '../../core/observer-access';
 import { OpsApi } from './data/ops-api';
+import { OPS_SESSION_KEY, OpsFeedback, OpsPhotos } from './data/ops-runtime';
 import { OpsActions } from './data/ops-actions';
 import { formatCents, formatDay } from './data/ops-format';
 import { Line } from './data/ops-models';
@@ -33,7 +34,7 @@ describe('Base Mayorista AI V1', () => {
 
   describe('fila de solicitud', () => {
     function row(line: Line) {
-      TestBed.configureTestingModule({ imports: [BmRequestRow], providers: [{ provide: OpsApi, useValue: mockOpsApi() }] });
+      TestBed.configureTestingModule({ imports: [BmRequestRow], providers: [{ provide: OpsApi, useValue: mockOpsApi() }, { provide: OPS_SESSION_KEY, useValue: () => 'spec' }] });
       const fixture = TestBed.createComponent(BmRequestRow);
       fixture.componentRef.setInput('line', line);
       fixture.detectChanges();
@@ -108,7 +109,7 @@ describe('Base Mayorista AI V1', () => {
     const mock = mockOpsApi('empty');
     let calls = 0;
     const api = { ...mock, home: () => { calls++; return mock.home!(); } };
-    TestBed.configureTestingModule({ imports: [BmAiShell], providers: [provideRouter([]), { provide: OpsApi, useValue: api },
+    TestBed.configureTestingModule({ imports: [BmAiShell], providers: [provideRouter([]), { provide: OpsApi, useValue: api }, { provide: OPS_SESSION_KEY, useValue: () => 'spec' },
       { provide: ObserverAccess, useValue: { state: signal('ready') } }] });
     const fixture = TestBed.createComponent(BmAiShell);
     for (let i = 0; i < 5; i++) { fixture.detectChanges(); await flush(); }
@@ -119,10 +120,47 @@ describe('Base Mayorista AI V1', () => {
     expect(calls).toBe(settled);
   });
 
+  it('la decisión envía la versión, la revisión, el proveedor y el ciclo vistos', async () => {
+    const sent: unknown[] = [];
+    TestBed.configureTestingModule({ providers: [{ provide: OpsApi, useValue: { decide: (d: unknown) => { sent.push(d);
+      return of({ batch: 'b', seq: 1, replayed: false, requests: ['r2'], notices: 0, withoutRecipient: 1 }); } } }] });
+    const actions = TestBed.inject(OpsActions);
+    await actions.decide([{ line: LINES[1], confirmed: 2, denied: 0 }], { reload: () => undefined });
+    expect(sent[0]).toEqual([{ request: 'r2', confirmed: 2, denied: 0, version: 0, revision: 'rev-r2', supplier: 'sup_1', cycle: 'cyc_1' }]);
+    // Without a seller the message never claims that a notice is ready.
+    const toast = TestBed.inject(OpsFeedback).toasts().at(-1)!.text;
+    expect(toast).toContain('Sin vendedora registrada: no se generó aviso');
+    expect(toast).not.toContain('quedó listo');
+  });
+
+  it('las fotos cargadas para una sesión no se reutilizan con otro usuario o negocio', async () => {
+    let session = 'u1|bm';
+    let calls = 0;
+    TestBed.configureTestingModule({ providers: [{ provide: OPS_SESSION_KEY, useValue: () => session },
+      { provide: OpsApi, useValue: { photo: () => { calls++; return of(new Blob(['x'], { type: 'image/png' })); } } }] });
+    const photos = TestBed.inject(OpsPhotos);
+    await photos.url('a'.repeat(64));
+    await photos.url('a'.repeat(64));
+    expect(calls).toBe(1);
+    session = 'u2|bm';
+    await photos.url('a'.repeat(64));
+    expect(calls).toBe(2);
+  });
+
+  it('una solicitud que cambió en el grupo después de decidir muestra la diferencia y ofrece revisar', () => {
+    TestBed.configureTestingModule({ imports: [BmRequestRow], providers: [{ provide: OpsApi, useValue: mockOpsApi() }, { provide: OPS_SESSION_KEY, useValue: () => 'spec' }] });
+    const fixture = TestBed.createComponent(BmRequestRow);
+    fixture.componentRef.setInput('line', LINES[5]);
+    fixture.detectChanges();
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('Cambió en el grupo después de decidir: la interpretación, la talla');
+    expect(text).toContain('Revisar y confirmar');
+  });
+
   describe('pantallas en los cinco tamaños', () => {
     const sizes: [number, number][] = [[1440, 900], [1024, 768], [768, 1024], [390, 844], [360, 800]];
     function render(component: Type<unknown>) {
-      TestBed.configureTestingModule({ imports: [component], providers: [provideRouter([]), { provide: OpsApi, useValue: mockOpsApi() },
+      TestBed.configureTestingModule({ imports: [component], providers: [provideRouter([]), { provide: OpsApi, useValue: mockOpsApi() }, { provide: OPS_SESSION_KEY, useValue: () => 'spec' },
         { provide: ObserverAccess, useValue: { state: signal('ready') } }] });
       const fixture = TestBed.createComponent(component);
       fixture.detectChanges();

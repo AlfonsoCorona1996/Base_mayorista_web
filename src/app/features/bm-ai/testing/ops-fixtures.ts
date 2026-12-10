@@ -75,7 +75,8 @@ export const PRODUCTS: Product[] = [
 
 function line(id: string, p: Product, l: Partial<Line>): Line {
   return {
-    id, origin: 'whatsapp', interpretation: 'complete', link: 'exact', product: { id: p.id, title: p.title, kind: p.kind, photos: p.photos.length },
+    id, origin: 'whatsapp', interpretation: 'complete', link: 'exact', revision: 'rev-' + id, drift: [],
+    allocations: l.confirmed || l.denied ? [{ cycle: 'cyc_1', confirmed: l.confirmed ?? 0, denied: l.denied ?? 0, frozen: 0 }] : [], product: { id: p.id, title: p.title, kind: p.kind, photos: p.photos.length },
     photo: { sha: PHOTO('r' + (p.id.endsWith('2') ? '2' : '1')), role: 'request' }, requestPhotos: [PHOTO('r' + (p.id.endsWith('2') ? '2' : '1'))],
     client: 'Clienta', seller: { id: 'sel_a', name: 'Lupita' }, size: 'M', color: 'Rojo', quantity: 1, quantityState: 'explicit',
     confirmed: 0, denied: 0, waiting: 1, frozen: { confirmed: 0, denied: 0 }, state: 'waiting', missing: [], actionable: true, attention: false,
@@ -91,7 +92,8 @@ export const LINES: Line[] = [
   line('r4', a2, { client: 'Yuri', size: 'M', color: null, quantity: 3, waiting: 3, supplier: null, actionable: false, attention: true, missing: ['supplier_missing'] }),
   line('r5', a2, { client: null, size: 'L', color: null, quantity: null, waiting: null, supplier: null, actionable: false, attention: true,
     interpretation: 'pending', missing: ['client_missing', 'quantity_missing', 'supplier_missing'] }),
-  line('r6', a3, { client: 'Paty', size: 'G', color: 'Azul', quantity: 1, waiting: 0, confirmed: 1, state: 'confirmed', version: 1 }),
+  line('r6', a3, { client: 'Paty', size: 'G', color: 'Azul', quantity: 1, waiting: 0, confirmed: 1, state: 'confirmed', version: 1,
+    drift: ['revision', 'size'], attention: true }),
   line('r7', a1, { client: 'Lucía', quantity: 1, waiting: 0, denied: 1, state: 'denied', version: 1, color: 'Verde' }),
   line('r8', a6, { origin: 'manual', client: null, seller: null, size: null, color: null, quantity: 2, waiting: 0, confirmed: 2, state: 'confirmed',
     photo: { sha: PHOTO('a6'), role: 'manual' }, requestPhotos: [], reason: 'El proveedor la ofreció al recoger', version: 1 }),
@@ -119,7 +121,8 @@ const pieces = (ls: Line[]) => ({ requests: ls.length, requested: ls.reduce((n, 
   confirmed: ls.reduce((n, l) => n + l.confirmed, 0), denied: ls.reduce((n, l) => n + l.denied, 0),
   waiting: ls.reduce((n, l) => n + (l.actionable ? l.waiting ?? 0 : 0), 0), blocked: ls.reduce((n, l) => n + (l.actionable ? 0 : l.waiting ?? 0), 0),
   unknownQuantity: ls.filter(l => l.quantity == null).length,
-  actionable: ls.filter(l => l.actionable && (l.waiting ?? 0) > 0).map(l => ({ id: l.id, version: l.version, waiting: l.waiting ?? 0, confirmed: l.confirmed, denied: l.denied })) });
+  actionable: ls.filter(l => l.actionable && (l.waiting ?? 0) > 0).map(l => ({ id: l.id, version: l.version, revision: l.revision,
+    supplier: l.supplier?.id ?? null, cycle: l.cycle, waiting: l.waiting ?? 0, confirmed: l.confirmed, denied: l.denied })) });
 export const PURCHASES: Purchases = {
   cycle: HOME.cycle, version: '1',
   groups: [north, south, null].map(s => {
@@ -139,13 +142,16 @@ export const CYCLE: CycleDetail = {
   others: [{ ...HOME.cycle!, id: 'cyc_2', label: 'Cierre del martes 22 dic', close: '2026-12-22', pickup: '2026-12-23', daysToClose: 13, daysToPickup: 14 }],
   suppliers: [
     { supplier: north, status: 'open', total: { cents: 3 * 27950 + 2 * 22500, complete: true, unknownPieces: 0 }, final: null, difference: null, adjustments: [],
+      adjustmentTotal: { cents: 0, complete: true, unknownPieces: 0 }, totalWithAdjustments: { cents: 3 * 27950 + 2 * 22500, complete: true, unknownPieces: 0 },
       pending: [LINES[0], LINES[1]], lines: [
         { request: 'r1', product: 'pub_a1', title: a1.title, photo: PHOTO('a1'), size: 'M', color: 'Rojo', client: 'Ana Sofía Ramírez', seller: 'sel_a', confirmed: 3, denied: 0, unitCents: 27950, costState: 'estimated', origin: 'whatsapp' },
         { request: 'r7', product: 'pub_a1', title: a1.title, photo: PHOTO('a1'), size: 'M', color: 'Verde', client: 'Lucía', seller: 'sel_a', confirmed: 0, denied: 1, unitCents: 27950, costState: 'estimated', origin: 'whatsapp' },
         { request: 'r8', product: 'pub_a6', title: a6.title, photo: PHOTO('a6'), size: null, color: null, client: null, seller: null, confirmed: 2, denied: 0, unitCents: 22500, costState: 'estimated', origin: 'manual' },
       ] },
     { supplier: south, status: 'closed', closedAt: new Date(now - 2 * H).toISOString(), closedBy: 'u1', total: { cents: 31450, complete: false, unknownPieces: 1 },
-      final: { cents: 33000, note: null, at: new Date(now - H).toISOString() }, difference: null, moved: [], adjustments: [],
+      final: { cents: 33000, note: null, at: new Date(now - H).toISOString() }, difference: null, moved: [],
+      adjustments: [{ ...LINES[7], id: 'adj1', reason: 'Agregada al recoger' }], adjustmentTotal: { cents: 2 * 22500, complete: true, unknownPieces: 0 },
+      totalWithAdjustments: { cents: 31450 + 2 * 22500, complete: false, unknownPieces: 1 },
       lines: [
         { request: 'r6', product: 'pub_a3', title: a3.title, photo: PHOTO('a3'), size: 'G', color: 'Azul', client: 'Paty', seller: 'sel_a', confirmed: 1, denied: 0, unitCents: 31450, costState: 'estimated', origin: 'whatsapp' },
         { request: 'r9', product: 'pub_a5', title: a5.title, photo: PHOTO('a5'), size: 'CH', color: 'Blanco', client: 'Carmen', seller: 'sel_b', confirmed: 1, denied: 0, unitCents: null, costState: 'unknown', origin: 'whatsapp' },
@@ -159,7 +165,7 @@ export const CYCLES: CycleList = { version: '1', proposed: { close: '2026-12-22'
 ] };
 
 export const NOTICES: Notices = {
-  mode: 'simulation', version: '1', awaitingClient: 1,
+  mode: 'simulation', version: '1', awaitingClient: 1, withoutRecipient: 1,
   batches: [
     { seller: { id: 'sel_a', name: 'Lupita' }, channel: 'simulation', items: [
       { id: 'n1', line: 'r6', kind: 'result', confirmed: 1, denied: 0, quantity: 1, seller: 'sel_a', client: 'Paty', product: a3.title, photo: PHOTO('a3'), size: 'G', color: 'Azul', createdAt: new Date(now - H).toISOString(), status: 'pending_authorization', sent: null, informed: null },
@@ -192,7 +198,8 @@ export function mockOpsApi(scenario: Scenario = 'data'): Partial<OpsApi> {
       .filter(l => !q['product'] || l.product?.id === q['product']);
     return list.sort((a, b) => Number(b.actionable) - Number(a.actionable));
   };
-  const write = () => timer(400).pipe(map(() => ({ batch: 'b', seq: 1, replayed: false, keptPrevious: 0, supplier: north, cycle: 'cyc_1', line: 'x', product: 'y', adjustment: false })));
+  const write = () => timer(400).pipe(map(() => ({ batch: 'b', seq: 1, replayed: false, keptPrevious: 0, supplier: north, cycle: 'cyc_1',
+    line: 'x', product: 'y', adjustment: false, requests: [], notices: 1, withoutRecipient: 0 })));
   return {
     home: () => delay(empty ? { ...HOME, counts: { ...HOME.counts, productsWithoutSupplier: 0, productsWithoutSupplierTotal: 0, waiting: 0, waitingPieces: 0, ambiguous: 0,
       confirmedPieces: 0, deniedPieces: 0, pendingNotices: 0, sellersToNotify: 0, awaitingInterpretation: 0 }, tasks: [], cycle: null,
@@ -200,7 +207,8 @@ export function mockOpsApi(scenario: Scenario = 'data'): Partial<OpsApi> {
     pulse: () => delay({ version: '1', agent: HOME.agent, generatedAt: now }),
     products: (q: Record<string, unknown>) => {
       const items = empty ? [] : PRODUCTS.filter(p => q['filter'] !== 'no_supplier' || !p.supplier);
-      return delay<ProductPage>({ items, total: items.length, next: null, version: '1', categories: ['Ropa de dama', 'Accesorios'], suppliers: [north, south] });
+      return delay<ProductPage>({ items, total: items.length, next: null, version: '1', categories: ['Ropa de dama', 'Accesorios'], suppliers: [north, south],
+        withoutSupplier: empty ? 0 : PRODUCTS.filter(p => !p.supplier).length });
     },
     product: (id: string) => delay({ version: '1', product: { ...(PRODUCTS.find(p => p.id === id) ?? PRODUCTS[0]), lines: LINES.filter(l => l.product?.id === id),
       supplierHistory: [{ supplier: north, at: new Date(now - 5 * H).toISOString(), actor: 'u1' }], requestPhotos: [PHOTO('r1')] } as ProductDetail }),
@@ -213,7 +221,7 @@ export function mockOpsApi(scenario: Scenario = 'data'): Partial<OpsApi> {
         sellers: [{ id: 'sel_a', name: 'Lupita', count: 4 }, { id: 'sel_b', name: 'Vendedora ···5678', count: 1 }] });
     },
     line: (id: string) => delay({ version: '1', line: { ...(LINES.find(l => l.id === id) ?? LINES[0]), history: [
-      { confirmed: 3, denied: 0, note: 'El proveedor solo tenía 3 en rojo', at: new Date(now - 2 * H).toISOString(), actor: 'u1' }] } }),
+      { confirmed: 3, denied: 0, cycle: 'cyc_1', note: 'El proveedor solo tenía 3 en rojo', at: new Date(now - 2 * H).toISOString(), actor: 'u1' }] } }),
     purchases: () => delay(empty ? { ...PURCHASES, groups: [] } : PURCHASES),
     cycles: () => delay(empty ? { ...CYCLES, cycles: [] } : CYCLES),
     cycle: () => delay(CYCLE),

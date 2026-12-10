@@ -33,19 +33,24 @@ export class OpsActions {
     note?: string | null; reload: () => void; undo?: boolean }): Promise<boolean> {
     const fresh = lines.filter(x => !this.busy().has(x.line.id));
     if (!fresh.length) return false;
-    const decisions: Decision[] = fresh.map(x => ({ request: x.line.id, confirmed: x.confirmed, denied: x.denied, version: x.line.version }));
+    // The decision carries what the person saw; the server answers 409 if any of it changed meanwhile.
+    const decisions: Decision[] = fresh.map(x => ({ request: x.line.id, confirmed: x.confirmed, denied: x.denied, version: x.line.version,
+      revision: x.line.revision ?? null, supplier: x.line.supplier?.id ?? null, cycle: x.line.cycle ?? null }));
     const intent = this.keyFor(['decide', decisions]);
     const unlock = this.lock(fresh.map(x => x.line.id), opts.kind ?? 'other');
     try {
-      await firstValueFrom(this.api.decide(decisions, intent.key, opts.note ?? null));
+      const result = await firstValueFrom(this.api.decide(decisions, intent.key, opts.note ?? null));
       intent.done();
       if (!opts.undo) {
         const confirmed = fresh.reduce((n, x) => n + x.confirmed - x.line.confirmed, 0);
         const denied = fresh.reduce((n, x) => n + x.denied - x.line.denied, 0);
         const text = [confirmed > 0 ? `${pieces(confirmed)} confirmada${confirmed === 1 ? '' : 's'}` : '',
           denied > 0 ? `${pieces(denied)} negada${denied === 1 ? '' : 's'}` : ''].filter(Boolean).join(' y ') || 'Resultado actualizado';
+        // Undo: the next version, and the same revision, supplier and the cycle that received the pieces.
         const previous = fresh.map(x => ({ line: { ...x.line, version: x.line.version + 1 }, confirmed: x.line.confirmed, denied: x.line.denied }));
-        this.feedback.show(text + '. El aviso a la vendedora quedó listo.', 'ok', { label: 'Deshacer', run: () =>
+        const notice = result.notices && result.withoutRecipient ? ` Aviso listo para ${result.notices}; ${result.withoutRecipient} sin vendedora.` :
+          result.notices ? ' El aviso a la vendedora quedó listo.' : result.withoutRecipient ? ' Sin vendedora registrada: no se generó aviso.' : '';
+        this.feedback.show(text + '.' + notice, 'ok', { label: 'Deshacer', run: () =>
           void this.decide(previous, { reload: opts.reload, undo: true, note: 'Deshecho desde la confirmación' }) });
       } else this.feedback.show('Se restauró el resultado anterior.', 'info');
       return true;

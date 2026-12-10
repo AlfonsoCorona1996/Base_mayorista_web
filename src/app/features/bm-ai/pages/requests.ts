@@ -214,6 +214,7 @@ const SIZES = [10, 25, 50];
     @if (gallery(); as g) { <bm-gallery [photos]="g" (closed)="gallery.set(null)" /> }
     @if (manual()) { <bm-manual-sheet heading="Agregar solicitud" defaultDecided="waiting" (closed)="manual.set(false)" (done)="manual.set(false); refresh()" /> }`,
   styles: [`
+    :host { display: block; container-type: inline-size; }
     .kpis { display: grid; grid-auto-flow: column; grid-auto-columns: max-content; gap: var(--ui-space-8); overflow-x: auto; scrollbar-width: none;
       margin: 0 calc(-1 * var(--ui-page-padding-inline)) var(--ui-space-12); padding: 2px var(--ui-page-padding-inline); scroll-snap-type: x proximity; }
     .kpi { scroll-snap-align: start; display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 12px 6px 8px; border-radius: var(--ui-radius-lg);
@@ -292,6 +293,16 @@ const SIZES = [10, 25, 50];
       display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; border-radius: var(--ui-radius-lg);
       background: var(--bm-surface); box-shadow: var(--bm-shadow-raised); border: 1px solid var(--bm-line); }
     .bulk > span { margin-right: auto; }
+    /* Filters by available width: all selects in one row only when they fit without truncation. */
+    @container (min-width: 1080px) {
+      .filters { grid-template-columns: minmax(240px, 1.6fr) minmax(0, 4fr); }
+      .search-row .toggle { display: none; }
+      .extra, .extra.open { display: grid; grid-template-columns: repeat(4, minmax(150px, 1fr)); }
+    }
+    @container (min-width: 700px) and (max-width: 1079.98px) {
+      .search-row .toggle { display: none; }
+      .extra, .extra.open { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
     @media (min-width: 768px) { .sums { grid-template-columns: repeat(5, minmax(0, 1fr)); } .sums .money { grid-column: auto; } }
     @media (min-width: 1024px) {
       .kpis { grid-auto-flow: row; grid-template-columns: repeat(5, minmax(0, 1fr)); overflow: visible; margin: 0 0 var(--ui-space-16); padding: 0; }
@@ -299,9 +310,6 @@ const SIZES = [10, 25, 50];
       .kpi-icon { width: 44px; height: 44px; border-radius: 12px; }
       .kpi strong { font-size: 2rem; }
       .chev { display: inline-block; }
-      .filters { grid-template-columns: minmax(240px, 2fr) minmax(0, 4fr); }
-      .search-row .toggle { display: none; }
-      .extra, .extra.open { display: grid; grid-template-columns: repeat(4, minmax(140px, 1fr)); }
       .bulkbar { display: flex; }
       .pager { grid-template-columns: 1fr auto 1fr; align-items: center; justify-items: stretch; }
       .pager .meta { justify-self: start; } .per { justify-self: end; }
@@ -391,7 +399,7 @@ export class RequestsPage {
   });
 
   constructor() {
-    inject(OpsChrome).set({ title: 'Solicitudes', subtitle: 'Pedidos detectados en el grupo de pedidos', icon: 'shopping_cart',
+    inject(OpsChrome).set({ title: 'Solicitudes', subtitle: 'Pedidos detectados en el grupo de pedidos', icon: 'shopping_cart', contextOnPhone: false,
       action: { label: 'Agregar solicitud', icon: 'add', run: () => this.manual.set(true) } });
     effect(() => {
       this.q(); this.state(); this.filters(); this.size(); this.pageNo(); const view = this.view();
@@ -470,7 +478,8 @@ export class RequestsPage {
   }
   groupBusy(list: { id: string }[]) { return list.some(x => this.actions.busy().has(x.id)); }
   decideGroup(list: SupplierGroup['pieces']['actionable'], verb: 'confirm' | 'deny') {
-    const lines = list.map(x => ({ line: { id: x.id, version: x.version, confirmed: x.confirmed, denied: x.denied } as Line,
+    const lines = list.map(x => ({ line: { id: x.id, version: x.version, revision: x.revision, cycle: x.cycle,
+        supplier: x.supplier ? { id: x.supplier, name: '', provisional: false } : null, confirmed: x.confirmed, denied: x.denied } as Line,
       confirmed: verb === 'confirm' ? x.confirmed + x.waiting : x.confirmed, denied: verb === 'deny' ? x.denied + x.waiting : x.denied }));
     void this.actions.decide(lines, { kind: verb, reload: () => this.refresh() });
   }

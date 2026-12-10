@@ -57,6 +57,13 @@ const PAGE = 40;
     @if (error() && !page()) {
       <bm-empty tone="error" icon="cloud_off" heading="No se pudo cargar la mercancía" [text]="error()" action="Reintentar" (act)="load()" />
     } @else if (page(); as p) {
+      @if (p.withoutSupplier && filter() !== 'sin_proveedor' && !selecting()) {
+        <div class="pending-banner" role="region" aria-label="Productos sin proveedor">
+          <span class="icon" aria-hidden="true">warning</span>
+          <span class="pb-text"><strong class="num">{{ p.withoutSupplier }}</strong> producto{{ p.withoutSupplier === 1 ? '' : 's' }} sin proveedor bloquea{{ p.withoutSupplier === 1 ? '' : 'n' }} sus solicitudes</span>
+          <button type="button" class="btn primary" (click)="startAssigning()">Asignar proveedor</button>
+        </div>
+      }
       <div class="bar">
         <p class="meta" aria-live="polite">{{ p.total }} producto{{ p.total === 1 ? '' : 's' }}</p>
         @if (p.items.length) {
@@ -123,6 +130,10 @@ const PAGE = 40;
     .search { position: relative; display: block; }
     .search > .icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--bm-muted); }
     .search .input { padding-left: 44px; }
+    .pending-banner { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 10px 10px 10px 14px; margin-bottom: var(--ui-space-8);
+      border-radius: var(--ui-radius-md); background: #fef3c7; color: #713f12; }
+    .pending-banner .icon { color: #b45309; }
+    .pb-text { flex: 1 1 180px; font-weight: 600; }
     .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--ui-touch-target-min); }
     .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ui-space-12) var(--ui-space-8); }
     .ghost { display: grid; gap: 8px; } .ghost .ph { aspect-ratio: 3 / 4; } .ghost .l { height: 16px; } .ghost .s { height: 12px; width: 60%; }
@@ -135,7 +146,7 @@ const PAGE = 40;
       .tools { grid-template-columns: minmax(260px, 1.3fr) minmax(360px, 2fr) auto; align-items: center; }
       .search-row .toggle { display: none; }
       .extra, .extra.open { display: grid; grid-template-columns: 1fr 1fr; }
-      .grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--ui-space-16); }
+      .grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--ui-space-16); }
       .bulk { left: auto; right: 24px; bottom: 24px; width: min(420px, calc(100% - 48px)); }
     }
   `],
@@ -167,7 +178,7 @@ export class MerchandisePage {
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
-    inject(OpsChrome).set({ title: 'Mercancía', subtitle: 'Productos detectados en WhatsApp', icon: 'deployed_code',
+    inject(OpsChrome).set({ title: 'Mercancía', subtitle: 'Productos detectados en WhatsApp', icon: 'deployed_code', contextOnPhone: false,
       action: { label: 'Agregar mercancía', icon: 'add', run: () => this.manual.set(true) } });
     effect(() => { this.q(); this.filter(); this.supplier(); this.category(); untracked(() => { this.page.set(null); this.load(); }); });
     let first = true;
@@ -182,7 +193,13 @@ export class MerchandisePage {
     this.sub?.unsubscribe();
     this.error.set('');
     this.sub = this.api.products(this.query(0, PAGE)).subscribe({
-      next: p => this.page.set(p), error: e => this.error.set(failure(e).message),
+      next: p => {
+        this.page.set(p);
+        if (this.pendingSelectAll && this.filter() === 'sin_proveedor') {
+          this.pendingSelectAll = false;
+          this.selected.set(new Set(p.items.map(i => i.id)));
+        }
+      }, error: e => this.error.set(failure(e).message),
     });
   }
   /** Silent refresh of the loaded range: no skeleton, scroll and selection stay. */
@@ -215,6 +232,14 @@ export class MerchandisePage {
   clear() { this.nav({ q: null, filtro: null, proveedor: null, categoria: null }); }
   openDetail(id: string) { this.nav({ producto: id }, false); }
   closeDetail() { this.nav({ producto: null }); }
+
+  /** Shows the products without supplier, all selected, ready for one assignment. */
+  startAssigning() {
+    this.nav({ filtro: 'sin_proveedor' });
+    this.selecting.set(true);
+    this.pendingSelectAll = true;
+  }
+  private pendingSelectAll = false;
 
   toggleSelecting() { this.selecting.update(v => !v); this.selected.set(new Set()); }
   toggle(id: string) {

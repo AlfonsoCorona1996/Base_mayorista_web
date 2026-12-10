@@ -29,6 +29,10 @@ const STATUS: Record<string, { label: string; tone: string; icon: string }> = {
     @if (error() && !data()) {
       <bm-empty tone="error" icon="cloud_off" heading="No se pudieron cargar los avisos" [text]="error()" action="Reintentar" (act)="load()" />
     } @else if (data(); as d) {
+      @if (d.withoutRecipient) {
+        <p class="no-recipient" role="note"><span class="icon" aria-hidden="true">person_off</span>
+          {{ d.withoutRecipient }} solicitud{{ d.withoutRecipient === 1 ? '' : 'es' }} decidida{{ d.withoutRecipient === 1 ? '' : 's' }} sin vendedora: no generan aviso.</p>
+      }
       <section aria-labelledby="pending-title" class="block">
         <h2 id="pending-title" class="section-title">Por comunicar</h2>
         @for (b of d.batches; track b.seller.id) {
@@ -99,6 +103,8 @@ const STATUS: Record<string, { label: string; tone: string; icon: string }> = {
     .sim { display: flex; gap: 10px; align-items: flex-start; padding: var(--ui-space-12) var(--ui-space-16); border-radius: var(--ui-radius-md);
       background: var(--bm-accent-tint); color: #0a4fa6; }
     .block { margin-top: var(--ui-space-24); display: grid; gap: var(--ui-space-12); }
+    .no-recipient { display: flex; gap: 8px; align-items: center; margin-top: var(--ui-space-12); padding: 10px 14px; border-radius: var(--ui-radius-md);
+      background: var(--bm-warn-tint); color: var(--bm-warn); font-weight: 600; }
     .batch { display: grid; gap: var(--ui-space-12); padding: var(--ui-space-16); background: var(--bm-surface); border: 1px solid var(--bm-line); border-radius: var(--ui-radius-xl); }
     .bh { display: flex; align-items: center; gap: var(--ui-space-12); }
     .avatar { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--bm-wait-tint); font-weight: 700; color: var(--bm-ink-2); flex: none; }
@@ -138,7 +144,7 @@ export class FollowupPage {
   readonly pendingCount = computed(() => this.data()?.batches.reduce((n, b) => n + b.items.length, 0) ?? 0);
 
   constructor() {
-    inject(OpsChrome).set({ title: 'Seguimiento', subtitle: 'Avisos a vendedoras y clientas informadas', icon: 'notifications' });
+    inject(OpsChrome).set({ title: 'Seguimiento', subtitle: 'Avisos a vendedoras y clientas informadas', icon: 'notifications', contextOnPhone: false });
     this.load();
     let first = true;
     effect(() => { this.pulse.version(); if (first) { first = false; return; } untracked(() => this.load()); });

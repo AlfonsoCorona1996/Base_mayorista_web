@@ -69,8 +69,14 @@ const MISSING: Record<string, string> = {
   quantity_not_literal: 'Cantidad no escrita literalmente', contradicts_exact_photo: 'La foto apunta a otro producto',
   photo_in_several_publications: 'La foto aparece en varias publicaciones', publication_unavailable: 'Publicación no disponible',
   product_not_in_catalog: 'Producto sin publicación', client_model_proposed: 'Clienta propuesta por el agente',
+  inherited_after_product_change: 'Cambió el producto: confirma talla, color y cantidad',
+  color_requirement_unknown: 'Sin confirmar si el color aplica',
 };
 export const missingLabel = (code: string) => MISSING[code] ?? code.replaceAll('_', ' ');
+
+const DRIFT: Record<string, string> = { revision: 'la interpretación', productId: 'el producto', client: 'la clienta',
+  size: 'la talla', color: 'el color', quantity: 'la cantidad' };
+export const driftLabel = (field: string) => DRIFT[field] ?? field;
 
 const PENDING: Record<string, string> = {
   supplier: 'Proveedor', public_price: 'Precio público', cost: 'Costo', title: 'Nombre', category: 'Categoría',

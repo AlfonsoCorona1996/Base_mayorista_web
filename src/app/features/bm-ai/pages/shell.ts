@@ -30,7 +30,7 @@ interface Tab { path: string; label: string; icon: string; exact: boolean; badge
               <button type="button" class="btn primary lg head-action" (click)="a.run()"><span class="icon" aria-hidden="true">{{ a.icon }}</span><span class="lbl">{{ a.label }}</span></button>
             }
           </header>
-          <div class="context">
+          <div class="context" [class.phone-hidden]="chrome.page()?.contextOnPhone === false">
             <a routerLink="/main/ai/cierres" class="cycle" [class.none]="!home.data()?.cycle">
               <span class="icon" aria-hidden="true">event</span>
               @if (home.data()?.cycle; as c) {
@@ -79,9 +79,10 @@ interface Tab { path: string; label: string; icon: string; exact: boolean; badge
     .tile { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: var(--bm-accent-tint); color: var(--bm-accent); }
     .tile .icon { font-size: 28px; }
     .titles { min-width: 0; }
-    .brand { color: var(--bm-accent); font-weight: 700; font-size: 0.8125rem; }
+    .brand { display: none; color: var(--bm-accent); font-weight: 700; font-size: 0.8125rem; }
     h1 { font-size: var(--bm-t-title); font-weight: 800; letter-spacing: -0.025em; line-height: 1.1; overflow-wrap: anywhere; }
-    .sub { color: var(--bm-muted); margin-top: 2px; font-size: var(--bm-t-meta); }
+    .sub { display: none; color: var(--bm-muted); margin-top: 2px; font-size: var(--bm-t-meta); }
+    @media (max-width: 599.98px) { .context.phone-hidden { display: none; } .module-head { margin-bottom: var(--ui-space-12); } }
     /* On phones the primary action is a round button beside the title; its label stays available to assistive tech. */
     .head-action { width: var(--ui-control-height-comfortable); padding: 0; border-radius: 50%; }
     .head-action .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -125,7 +126,8 @@ interface Tab { path: string; label: string; icon: string; exact: boolean; badge
     @media (min-width: 600px) {
       .head-action { width: auto; padding: 0 var(--ui-space-16); border-radius: var(--ui-radius-md); }
       .head-action .lbl { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
-      .sub { font-size: var(--bm-t-body); }
+      .sub { display: block; font-size: var(--bm-t-body); }
+      .brand { display: block; }
     }
     @media (min-width: 1024px) {
       .shell { padding-bottom: var(--ui-space-48); }

@@ -10,8 +10,11 @@ export interface Cost { cents: number | null; state: CostState }
 export interface Amount { cents: number; complete: boolean; unknownPieces: number; unknownLines?: number }
 
 export type LineState = 'waiting' | 'partial' | 'confirmed' | 'denied' | 'closed';
+export interface Allocation { cycle: string; confirmed: number; denied: number; frozen: number }
 export interface Line {
-  id: string; origin: 'whatsapp' | 'manual'; interpretation: string; link: string;
+  id: string; origin: 'whatsapp' | 'manual'; interpretation: string; link: string; revision: string | null;
+  /** Fields that changed in the source after the last decision (revision, client, size, color, quantity, product). */
+  drift: string[]; allocations: Allocation[];
   product: { id: string; title: string | null; kind: string; photos: number } | null;
   photo: PhotoRef | null; requestPhotos: string[];
   client: string | null; seller: SellerRef | null; size: string | null; color: string | null;
@@ -19,7 +22,7 @@ export interface Line {
   frozen: { confirmed: number; denied: number }; state: LineState; missing: string[]; actionable: boolean;
   attention: boolean; overDecided: boolean; supplier: SupplierRef | null; cycle: string | null; cost: Cost; price: number | null;
   reason: string | null; createdAt: number | null; version: number;
-  history?: { confirmed: number; denied: number; note: string | null; at: string; actor: string }[];
+  history?: { confirmed: number; denied: number; cycle: string | null; note: string | null; at: string; actor: string }[];
 }
 
 export interface Variant { name: string | null; size: string | null; colors: { color: string | null; photo: string | null }[]; photos: string[] }
@@ -37,7 +40,7 @@ export interface ProductDetail extends Product {
 }
 
 export interface Page<T> { items: T[]; total: number; next: number | null; version: string }
-export interface ProductPage extends Page<Product> { categories: string[]; suppliers: { id: string; name: string }[] }
+export interface ProductPage extends Page<Product> { categories: string[]; suppliers: { id: string; name: string }[]; withoutSupplier: number }
 export interface LineCounts { waiting: number; attention: number; confirmed: number; denied: number; partial: number; open: number }
 export interface LinePage extends Page<Line> { counts: LineCounts; suppliers: { id: string; name: string; count: number }[]; sellers: { id: string; name: string; count: number }[] }
 
@@ -64,7 +67,8 @@ export interface Home {
 
 export interface Pieces {
   requests: number; requested: number; confirmed: number; denied: number; waiting: number; blocked: number; unknownQuantity: number;
-  actionable: { id: string; version: number; waiting: number; confirmed: number; denied: number }[];
+  actionable: { id: string; version: number; revision: string | null; supplier: string | null; cycle: string | null;
+    waiting: number; confirmed: number; denied: number }[];
 }
 export interface SupplierGroup {
   supplier: SupplierRef | null; pieces: Pieces; amount: Amount; closed: boolean;
@@ -79,7 +83,7 @@ export interface SnapshotLine {
 }
 export interface CycleSupplier {
   supplier: { id: string; name: string; provisional?: boolean }; status: 'open' | 'closed'; closedAt?: string; closedBy?: string;
-  lines: SnapshotLine[]; total: Amount; moved?: { request: string; waiting: number; to: string }[]; pending?: Line[];
+  lines: SnapshotLine[]; total: Amount; adjustmentTotal: Amount; totalWithAdjustments: Amount; moved?: { request: string; waiting: number; to: string }[]; pending?: Line[];
   pieces?: Pieces; final: { cents: number; note: string | null; at: string } | null; difference: number | null; adjustments: Line[];
 }
 export interface CycleDetail { cycle: CycleSummary; suppliers: CycleSupplier[]; total: Amount; others: CycleSummary[]; version: string }
@@ -96,13 +100,16 @@ export interface NoticeItem {
 }
 export interface Notices {
   mode: 'simulation'; batches: { seller: SellerRef; items: NoticeItem[]; message: string; channel: string }[];
-  history: NoticeItem[]; awaitingClient: number; version: string;
+  history: NoticeItem[]; awaitingClient: number; withoutRecipient: number; version: string;
 }
 export interface Suppliers { directoryAvailable: boolean; recent: SupplierRef[]; items: (SupplierRef & { active?: boolean })[] }
 export interface Pulse { version: string; agent: AgentStatus; generatedAt: number }
 export interface WriteResult { batch: string; seq: number; replayed: boolean; [key: string]: unknown }
+export interface DecisionResult extends WriteResult { requests: string[]; notices: number; withoutRecipient: number }
 
-export interface Decision { request: string; confirmed: number; denied: number; version: number }
+/** A decision states what the person saw: ledger version, source revision, supplier and cycle. */
+export interface Decision { request: string; confirmed: number; denied: number; version: number; revision: string | null;
+  supplier: string | null; cycle: string | null }
 export interface ManualItem {
   product?: string; title?: string; photo?: string; publicCents?: number | null; costCents?: number | null; supplier: string;
   size?: string; color?: string; quantity: number; client?: string; seller?: string; cycle?: string; decided: 'confirmed' | 'waiting'; reason: string;

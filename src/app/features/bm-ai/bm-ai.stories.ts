@@ -2,6 +2,16 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, si
 import { Router, RouterOutlet, provideRouter, withHashLocation } from '@angular/router';
 import { Meta, StoryObj, applicationConfig, moduleMetadata } from '@storybook/angular';
 import { ObserverAccess } from '../../core/observer-access';
+import { AuthService } from '../../core/auth.service';
+import { AccessService } from '../../core/access.service';
+import { AuditService } from '../../core/audit.service';
+import { ImpersonationService } from '../../core/impersonation.service';
+import { AuthzService } from '../../core/authz.service';
+import { BusinessScopeService } from '../../core/business-scope.service';
+import { CatalogImportJobsService } from '../../core/catalog-import-jobs.service';
+import { AppVersionService } from '../../core/app-version.service';
+import MainLayout from '../main/main-layout';
+import { OPS_SESSION_KEY } from './data/ops-runtime';
 import { OpsApi } from './data/ops-api';
 import { BM_AI_ROUTES } from './bm-ai.routes';
 import { LINES, Scenario, mockOpsApi } from './testing/ops-fixtures';
@@ -17,8 +27,14 @@ import { BmRequestRow } from './ui/request-row';
 })
 class StoryHost implements OnInit {
   readonly url = input('/main/ai');
+  /** Only for the real layout: closes the side menu after rendering, as the person would. */
+  readonly menu = input<'open' | 'closed'>('open');
   private readonly router = inject(Router);
-  ngOnInit() { void this.router.navigateByUrl(this.url()); }
+  ngOnInit() {
+    void this.router.navigateByUrl(this.url()).then(() => {
+      if (this.menu() === 'closed') setTimeout(() => document.querySelector<HTMLButtonElement>('.menu-toggle')?.click(), 300);
+    });
+  }
 }
 
 const access = { state: signal('ready'), showInMenu: computed(() => true) };
@@ -26,30 +42,61 @@ const setup = (scenario: Scenario = 'data') => applicationConfig({ providers: [
   provideRouter([{ path: 'main/ai', children: BM_AI_ROUTES }], withHashLocation()),
   { provide: OpsApi, useValue: mockOpsApi(scenario) },
   { provide: ObserverAccess, useValue: access },
+  { provide: OPS_SESSION_KEY, useValue: () => 'storybook' },
+] });
+
+// The real application layout (dark side menu, "Administración" top bar, business selector) with its services
+// replaced by inert stand-ins: no Firebase, no network.
+const scopeSignal = signal<'bm' | 'catalogo' | 'both'>('bm');
+const layoutServices = [
+  { provide: AuthService, useValue: { logout: async () => undefined, uid: () => 'storybook' } },
+  { provide: AccessService, useValue: { refreshProfile: async () => undefined, can: () => true, displayName: () => 'Usuario',
+    profile: () => ({ role: 'super_admin' }) } },
+  { provide: AuditService, useValue: { log: async () => undefined } },
+  { provide: ImpersonationService, useValue: { snapshotSig: signal(null), stop: () => undefined } },
+  { provide: AuthzService, useValue: { isRealSuperAdmin: () => true, isSuperAdmin: () => true, canSection: () => true,
+    isImpersonatingSig: () => false, refresh: async () => undefined } },
+  { provide: BusinessScopeService, useValue: { scope: scopeSignal, setScope: (s: 'bm' | 'catalogo' | 'both') => scopeSignal.set(s),
+    availableBusinessIds: () => ['bm', 'catalogo'], activeBusinessIds: () => ['bm'], isScopeLocked: () => false, scopeLock: () => null,
+    showSwitcher: () => true, memberships: () => ({ bm: { enabled: true } }) } },
+  { provide: CatalogImportJobsService, useValue: { watch: () => undefined, dismissToast: () => undefined, jobStatusLabel: () => '',
+    visibleToastJob: () => null } },
+  { provide: AppVersionService, useValue: { load: () => undefined, backend: () => null, backendState: () => 'ok', frontend: () => '2.5.0',
+    shortCommit: () => '', summary: () => '' } },
+];
+const inLayout = (scenario: Scenario = 'data') => applicationConfig({ providers: [
+  provideRouter([{ path: 'main', component: MainLayout, children: [{ path: 'ai', children: BM_AI_ROUTES }] }], withHashLocation()),
+  { provide: OpsApi, useValue: mockOpsApi(scenario) },
+  { provide: ObserverAccess, useValue: access },
+  { provide: OPS_SESSION_KEY, useValue: () => 'storybook' },
+  ...layoutServices,
 ] });
 
 const meta: Meta<StoryHost> = {
   title: 'Base Mayorista AI/V1 operativa', component: StoryHost,
   parameters: { layout: 'fullscreen' },
-  decorators: [setup()],
 };
 export default meta;
 type Story = StoryObj<StoryHost>;
 
-export const Inicio: Story = { args: { url: '/main/ai' } };
+export const Inicio: Story = { args: { url: '/main/ai' }, decorators: [setup()] };
 export const InicioSinCiclo: Story = { args: { url: '/main/ai' }, decorators: [setup('empty')] };
-export const Mercancia: Story = { args: { url: '/main/ai/mercancia' } };
-export const MercanciaDetalle: Story = { args: { url: '/main/ai/mercancia?producto=pub_a1' } };
+export const Mercancia: Story = { args: { url: '/main/ai/mercancia' }, decorators: [setup()] };
+export const MercanciaDetalle: Story = { args: { url: '/main/ai/mercancia?producto=pub_a1' }, decorators: [setup()] };
 export const MercanciaVacia: Story = { args: { url: '/main/ai/mercancia' }, decorators: [setup('empty')] };
-export const SolicitudesEnEspera: Story = { args: { url: '/main/ai/solicitudes?estado=todas' } };
-export const SolicitudesPorProveedor: Story = { args: { url: '/main/ai/solicitudes?vista=proveedor' } };
-export const SolicitudesPorClienta: Story = { args: { url: '/main/ai/solicitudes?vista=clienta&estado=todas' } };
-export const SolicitudDetalle: Story = { args: { url: '/main/ai/solicitudes?solicitud=r1' } };
+export const SolicitudesEnEspera: Story = { args: { url: '/main/ai/solicitudes?estado=todas' }, decorators: [setup()] };
+export const SolicitudesPorProveedor: Story = { args: { url: '/main/ai/solicitudes?vista=proveedor' }, decorators: [setup()] };
+export const SolicitudesPorClienta: Story = { args: { url: '/main/ai/solicitudes?vista=clienta&estado=todas' }, decorators: [setup()] };
+export const SolicitudDetalle: Story = { args: { url: '/main/ai/solicitudes?solicitud=r1' }, decorators: [setup()] };
 export const SolicitudesSinConexion: Story = { args: { url: '/main/ai/solicitudes' }, decorators: [setup('error')] };
 export const SolicitudesCargando: Story = { args: { url: '/main/ai/solicitudes' }, decorators: [setup('slow')] };
-export const Cierres: Story = { args: { url: '/main/ai/cierres' } };
-export const CierreDetalle: Story = { args: { url: '/main/ai/cierres/cyc_1' } };
-export const Avisos: Story = { args: { url: '/main/ai/seguimiento' } };
+export const Cierres: Story = { args: { url: '/main/ai/cierres' }, decorators: [setup()] };
+export const CierreDetalle: Story = { args: { url: '/main/ai/cierres/cyc_1' }, decorators: [setup()] };
+export const Avisos: Story = { args: { url: '/main/ai/seguimiento' }, decorators: [setup()] };
+export const LayoutSolicitudes: Story = { args: { url: '/main/ai/solicitudes?estado=todas' }, decorators: [inLayout()] };
+export const LayoutSolicitudesMenuCerrado: Story = { args: { url: '/main/ai/solicitudes?estado=todas', menu: 'closed' }, decorators: [inLayout()] };
+export const LayoutMercancia: Story = { args: { url: '/main/ai/mercancia' }, decorators: [inLayout()] };
+export const LayoutCierre: Story = { args: { url: '/main/ai/cierres/cyc_1' }, decorators: [inLayout()] };
 
 // Isolated components.
 @Component({

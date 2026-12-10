@@ -35,6 +35,10 @@ import { BmSheet } from './sheet';
           </div>
         }
         <p class="rest">Quedan <strong class="num">{{ waiting() }}</strong> en espera.</p>
+        @if (l.drift.length) {
+          <p class="hint warn">Cambió en el grupo después de decidir. Revisa las piezas contra la versión actual ({{ l.quantity ?? 'sin cantidad' }}).</p>
+        }
+        @if (over()) { <p class="error-text" role="alert">Las piezas decididas superan las {{ l.quantity }} solicitadas. Reduce alguna.</p> }
         @if (l.frozen.confirmed || l.frozen.denied) {
           <p class="hint">{{ l.frozen.confirmed + l.frozen.denied }} piezas ya están en un cierre registrado y no se pueden quitar aquí.</p>
         }
@@ -45,8 +49,8 @@ import { BmSheet } from './sheet';
       </label>
       <div sheet-actions class="footer">
         <button type="button" class="btn" (click)="closed.emit()">Cancelar</button>
-        <button type="button" class="btn primary lg grow" [disabled]="!changed() || saving()" (click)="save()">
-          {{ saving() ? 'Guardando…' : 'Guardar resultado' }}
+        <button type="button" class="btn primary lg grow" [disabled]="(!changed() && !reconfirm()) || saving() || over()" (click)="save()">
+          {{ saving() ? 'Guardando…' : !changed() && reconfirm() ? 'Confirmar sobre la versión actual' : 'Guardar resultado' }}
         </button>
       </div>
     </bm-sheet>`,
@@ -61,6 +65,7 @@ import { BmSheet } from './sheet';
     .controls { display: inline-flex; align-items: center; gap: var(--ui-space-8); }
     output { min-width: 2.5ch; text-align: center; font-size: 1.375rem; font-weight: 700; }
     .rest { color: var(--bm-ink-2); }
+    .warn { color: var(--bm-warn); font-weight: 600; }
     .note { margin-top: var(--ui-space-16); }
     .footer { display: flex; gap: var(--ui-space-8); width: 100%; }
     .grow { flex: 1; }
@@ -79,7 +84,10 @@ export class BmPartialSheet implements OnInit {
     { key: 'no' as const, label: 'Agotadas', short: 'agotada', icon: 'block' },
   ];
   readonly waiting = computed(() => Math.max(0, (this.line().quantity ?? 0) - this.confirmed() - this.denied()));
+  readonly over = computed(() => this.confirmed() + this.denied() > (this.line().quantity ?? 0));
   readonly changed = computed(() => this.confirmed() !== this.line().confirmed || this.denied() !== this.line().denied);
+  /** A request that changed in the group after the decision can be re-confirmed as is, on the current version. */
+  readonly reconfirm = computed(() => this.line().drift.length > 0 && !this.line().overDecided);
   readonly variant = computed(() => variantText(this.line().size, this.line().color));
 
   ngOnInit() { this.confirmed.set(this.line().confirmed); this.denied.set(this.line().denied); }
