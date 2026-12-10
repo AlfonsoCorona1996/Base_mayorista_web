@@ -46,7 +46,7 @@ export const routes: Routes = [
     children: [
       {
         path: "ai", canActivate: [observerGuard],
-        loadComponent: () => import("./features/observer-ai/observer-page").then(m => m.ObserverPage),
+        loadChildren: () => import("./features/bm-ai/bm-ai.routes").then(m => m.BM_AI_ROUTES),
       },
       {
         path: "dashboard",

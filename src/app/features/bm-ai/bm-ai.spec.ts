@@ -1,0 +1,159 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { Type, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { Subject, of, throwError } from 'rxjs';
+import { ObserverAccess } from '../../core/observer-access';
+import { OpsApi } from './data/ops-api';
+import { OpsActions } from './data/ops-actions';
+import { formatCents, formatDay } from './data/ops-format';
+import { Line } from './data/ops-models';
+import { HomePage } from './pages/home';
+import { BmAiShell } from './pages/shell';
+import { RequestsPage } from './pages/requests';
+import { LINES, mockOpsApi } from './testing/ops-fixtures';
+import { BmPieces } from './ui/pieces';
+import { DecisionIntent, BmRequestRow } from './ui/request-row';
+import { toCents } from './ui/cost-editor';
+
+const flush = () => new Promise(resolve => setTimeout(resolve));
+
+describe('Base Mayorista AI V1', () => {
+  describe('formato', () => {
+    it('muestra pesos con centavos, fechas de calendario sin zona y lee importes', () => {
+      expect(formatCents(27950)).toContain('279.50');
+      expect(formatCents(null)).toBe('Sin costo');
+      expect(formatDay('2026-12-15')).toBe('mar 15 dic');
+      expect(toCents('279.50')).toBe(27950);
+      expect(toCents('$1,250')).toBe(125000);
+      expect(toCents('279,5')).toBe(27950);
+      expect(toCents('doscientos')).toBeNull();
+    });
+  });
+
+  describe('fila de solicitud', () => {
+    function row(line: Line) {
+      TestBed.configureTestingModule({ imports: [BmRequestRow], providers: [{ provide: OpsApi, useValue: mockOpsApi() }] });
+      const fixture = TestBed.createComponent(BmRequestRow);
+      fixture.componentRef.setInput('line', line);
+      fixture.detectChanges();
+      return fixture;
+    }
+
+    it('confirma con un toque las piezas en espera y conserva las ya decididas', () => {
+      const fixture = row(LINES[0]); // 5 requested, 3 confirmed, 2 waiting
+      const emitted: DecisionIntent[] = [];
+      fixture.componentInstance.decided.subscribe(e => emitted.push(e));
+      const [confirm, deny] = Array.from(fixture.nativeElement.querySelectorAll('button.decide')) as HTMLButtonElement[];
+      expect(confirm.textContent).toContain('Confirmar 2');
+      expect(confirm.getAttribute('aria-label')).toBe('Confirmar 2 restantes');
+      confirm.click();
+      deny.click();
+      expect(emitted.map(e => [e.verb, e.confirmed, e.denied])).toEqual([['confirm', 5, 0], ['deny', 3, 2]]);
+    });
+
+    it('explica qué falta y ofrece asignar proveedor sin permitir decidir', () => {
+      const fixture = row(LINES[3]);
+      const root: HTMLElement = fixture.nativeElement;
+      expect(root.querySelector('button.btn.ok, button.btn.no')).toBeNull();
+      expect(root.textContent).toContain('Falta proveedor');
+      expect(root.textContent).toContain('Asignar proveedor');
+    });
+
+    it('bloquea los botones mientras se guarda', () => {
+      const fixture = row(LINES[1]);
+      fixture.componentRef.setInput('busy', 'confirm');
+      fixture.detectChanges();
+      const buttons = Array.from(fixture.nativeElement.querySelectorAll('button.decide')) as HTMLButtonElement[];
+      expect(buttons.every(b => b.disabled)).toBeTrue();
+      expect(buttons[0].textContent).toContain('Guardando');
+    });
+  });
+
+  it('la barra de piezas siempre dice los números, no solo colores', () => {
+    TestBed.configureTestingModule({ imports: [BmPieces] });
+    const fixture = TestBed.createComponent(BmPieces);
+    fixture.componentRef.setInput('quantity', 5);
+    fixture.componentRef.setInput('confirmed', 3);
+    fixture.componentRef.setInput('denied', 1);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('3 confirmadas, 1 negada, 1 en espera de 5');
+    expect(fixture.nativeElement.querySelectorAll('.pip').length).toBe(5);
+  });
+
+  describe('acciones auditadas', () => {
+    it('evita doble envío y reutiliza la clave de idempotencia al reintentar la misma decisión', async () => {
+      const keys: string[] = [];
+      const pending = new Subject<never>();
+      let call = 0;
+      const api = { decide: (_d: unknown, key: string) => { keys.push(key); call++;
+        return call === 1 ? pending.asObservable() : call === 2 ? throwError(() => new HttpErrorResponse({ status: 0 })) : of({ batch: 'b', seq: 1, replayed: false }); } };
+      TestBed.configureTestingModule({ providers: [{ provide: OpsApi, useValue: api }] });
+      const actions = TestBed.inject(OpsActions);
+      const target = [{ line: LINES[1], confirmed: 2, denied: 0 }];
+      const first = actions.decide(target, { reload: () => undefined });
+      expect(actions.busy().get('r2')).toBe('other');
+      expect(await actions.decide(target, { reload: () => undefined })).toBeFalse();
+      pending.error(new HttpErrorResponse({ status: 0 }));
+      expect(await first).toBeFalse();
+      expect(await actions.decide(target, { reload: () => undefined })).toBeFalse();
+      expect(await actions.decide(target, { reload: () => undefined })).toBeTrue();
+      expect(keys.length).toBe(3);
+      expect(new Set(keys).size).toBe(1);
+      expect(actions.busy().size).toBe(0);
+    });
+  });
+
+  it('el resumen se carga una vez aunque cada respuesta sea un objeto nuevo (sin bucle de peticiones)', async () => {
+    const mock = mockOpsApi('empty');
+    let calls = 0;
+    const api = { ...mock, home: () => { calls++; return mock.home!(); } };
+    TestBed.configureTestingModule({ imports: [BmAiShell], providers: [provideRouter([]), { provide: OpsApi, useValue: api },
+      { provide: ObserverAccess, useValue: { state: signal('ready') } }] });
+    const fixture = TestBed.createComponent(BmAiShell);
+    for (let i = 0; i < 5; i++) { fixture.detectChanges(); await flush(); }
+    const settled = calls;
+    for (let i = 0; i < 10; i++) { fixture.detectChanges(); await flush(); }
+    // First load plus one reload for the first pulse version; then it must stop.
+    expect(settled).toBeLessThanOrEqual(2);
+    expect(calls).toBe(settled);
+  });
+
+  describe('pantallas en los cinco tamaños', () => {
+    const sizes: [number, number][] = [[1440, 900], [1024, 768], [768, 1024], [390, 844], [360, 800]];
+    function render(component: Type<unknown>) {
+      TestBed.configureTestingModule({ imports: [component], providers: [provideRouter([]), { provide: OpsApi, useValue: mockOpsApi() },
+        { provide: ObserverAccess, useValue: { state: signal('ready') } }] });
+      const fixture = TestBed.createComponent(component);
+      fixture.detectChanges();
+      return fixture;
+    }
+    async function check(component: Type<unknown>) {
+      const fixture = render(component);
+      await flush(); fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges();
+      const host: HTMLElement = fixture.nativeElement;
+      document.body.appendChild(host);
+      try {
+        for (const [width] of sizes) {
+          host.style.display = 'block';
+          host.style.width = width + 'px';
+          const overflow = Array.from(host.querySelectorAll<HTMLElement>('*')).filter(el => {
+            const r = el.getBoundingClientRect();
+            return r.width > 0 && r.right > host.getBoundingClientRect().right + 1 && getComputedStyle(el).position !== 'fixed' &&
+              !el.closest('.kpis');
+          });
+          expect(overflow.map(el => el.className)).withContext(`desbordamiento a ${width}px`).toEqual([]);
+          const small = Array.from(host.querySelectorAll<HTMLElement>('button, a')).filter(el => {
+            const r = el.getBoundingClientRect();
+            return r.width > 0 && (r.height < 40 || r.width < 40) && !el.classList.contains('title') && !el.classList.contains('prod-title') &&
+              !el.classList.contains('chip-x');
+          });
+          expect(small.map(el => `${el.className}|${el.textContent?.trim()}|${Math.round(el.getBoundingClientRect().width)}x${Math.round(el.getBoundingClientRect().height)}`))
+            .withContext(`áreas táctiles a ${width}px`).toEqual([]);
+        }
+      } finally { host.remove(); }
+    }
+    it('inicio sin desbordamiento ni controles pequeños', async () => { await check(HomePage); });
+    it('solicitudes sin desbordamiento ni controles pequeños', async () => { await check(RequestsPage); });
+  });
+});

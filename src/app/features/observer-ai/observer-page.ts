@@ -40,7 +40,7 @@ export class ObserverConsole {
 }
 
 @Component({
-  standalone: true, changeDetection: ChangeDetectionStrategy.OnPush, imports: [ObserverConsole],
+  selector: 'app-observer-page', standalone: true, changeDetection: ChangeDetectionStrategy.OnPush, imports: [ObserverConsole],
   styleUrl: './observer.css',
   template: `@if (access.state() === 'ready') {
     <app-observer-console />
