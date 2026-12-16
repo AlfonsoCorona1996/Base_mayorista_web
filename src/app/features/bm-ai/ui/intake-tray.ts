@@ -55,7 +55,7 @@ type Item = IntakePublication | IntakeRequest;
                 <ul class="items">
                   @for (p of asPublications(g.items); track p.id) {
                     <li class="item">
-                      <div class="ph"><bm-photo [sha]="p.photos[0] ?? null" shape="square" [more]="p.photos.length - 1" [alt]="p.text ?? 'Publicación'" /></div>
+                      <div class="ph"><bm-photo [sha]="p.photos.length ? p.photos[0] : null" shape="square" [more]="p.photos.length - 1" [alt]="p.text ?? 'Publicación'" /></div>
                       <div class="body">
                         @if (p.rejectedTitle) { <p class="text"><strong>«{{ p.rejectedTitle }}»</strong> <span class="meta">propuesto por el agente</span></p> }
                         <p class="text quote">{{ p.text ?? '(sin texto)' }}</p>
@@ -76,7 +76,7 @@ type Item = IntakePublication | IntakeRequest;
                   }
                   @for (r of asRequests(g.items); track r.id) {
                     <li class="item">
-                      <div class="ph"><bm-photo [sha]="r.photos[0] ?? null" shape="square" kind="request" [more]="r.photos.length - 1" [alt]="r.client ?? 'Solicitud'" /></div>
+                      <div class="ph"><bm-photo [sha]="r.photos.length ? r.photos[0] : null" shape="square" kind="request" [more]="r.photos.length - 1" [alt]="r.client ?? 'Solicitud'" /></div>
                       <div class="body">
                         <p class="who"><strong>{{ r.client ?? 'Clienta sin identificar' }}</strong>
                           @if (r.seller) { <span class="meta"> · {{ r.seller.name }}</span> }</p>
