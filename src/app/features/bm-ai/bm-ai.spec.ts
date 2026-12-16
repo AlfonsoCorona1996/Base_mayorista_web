@@ -17,6 +17,7 @@ import { BmClientPicker } from './ui/client-picker';
 import { BmIntakeTray } from './ui/intake-tray';
 import { BmAliasReview } from './ui/alias-review';
 import { BmPieces } from './ui/pieces';
+import { BmPilotPanel } from './ui/pilot-panel';
 import { DecisionIntent, BmRequestRow } from './ui/request-row';
 import { toCents } from './ui/cost-editor';
 
@@ -153,6 +154,19 @@ describe('Base Mayorista AI V1', () => {
     for (let i = 0; i < 2; i++) { fixture.detectChanges(); await flush(); }
     expect(fixture.componentInstance.actionable().length).toBe(1);
     expect(fixture.nativeElement.textContent).toContain('Requiere tu revisión');
+  });
+
+  it('el panel del piloto muestra precisión evaluable, cobertura, errores, latencia y consumo, y se oculta sin métricas', async () => {
+    TestBed.configureTestingModule({ imports: [BmPilotPanel], providers: [{ provide: OpsApi, useValue: mockOpsApi() }] });
+    const fixture = TestBed.createComponent(BmPilotPanel);
+    fixture.detectChanges(); await flush(); fixture.detectChanges();
+    const text = fixture.nativeElement.textContent as string;
+    for (const part of ['Piloto 2', 'Día 2 de 14', '83.3%', '95.8%', 'US$1.32', '7 min', '420 ms']) expect(text).toContain(part);
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ imports: [BmPilotPanel], providers: [{ provide: OpsApi, useValue: mockOpsApi('empty') }] });
+    const empty = TestBed.createComponent(BmPilotPanel);
+    empty.detectChanges(); await flush(); empty.detectChanges();
+    expect((empty.nativeElement.textContent as string).trim()).toBe('');
   });
 
   it('la decisión envía la versión, la revisión, el proveedor y el ciclo vistos', async () => {

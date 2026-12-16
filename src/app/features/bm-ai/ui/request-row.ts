@@ -50,6 +50,8 @@ export interface DecisionIntent { line: Line; confirmed: number; denied: number;
       </dl>
       <div class="status">
         @if (l.createdAt) { <span class="age"><span class="icon" aria-hidden="true">schedule</span>{{ l.createdAt | bmAge }}</span> }
+        @if (l.previousPilot) { <span class="tag" title="Solicitud del piloto anterior: se conserva tal como quedó">Piloto 1</span> }
+        @if (l.completedByRules) { <span class="tag" title="El agente no relacionó la foto; la clienta se tomó del nombre escrito después">Completada por reglas</span> }
         @if (blocked()) { <span class="tag warn"><span class="icon" aria-hidden="true">lock</span>Bloqueada</span> }
         @else { <bm-state [state]="l.state" [attention]="l.attention" /> }
         @if ((l.quantity ?? 0) > 1 || l.state === 'partial') {

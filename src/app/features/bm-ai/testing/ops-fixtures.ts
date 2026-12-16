@@ -2,7 +2,7 @@ import { Observable, of, throwError, timer } from 'rxjs';
 import { map } from 'rxjs/operators';
 import type { OpsApi } from '../data/ops-api';
 import {
-  Intake,
+  Intake, PilotMetrics,
   AliasProposals, ClientSearch, CycleDetail, CycleList, Home, Line, LinePage, Notices, PhotoRef, Product, ProductDetail, ProductPage, Purchases,
   Suppliers, SupplierRef,
 } from '../data/ops-models';
@@ -204,6 +204,24 @@ export const SUPPLIERS: Suppliers = { directoryAvailable: true, recent: [north],
 export type Scenario = 'data' | 'empty' | 'error' | 'slow';
 
 // Mock of OpsApi for stories and specs. Writes succeed after a short delay; nothing is persisted.
+const ratio = (ok: number, n: number) => ({ n, ok, pct: n ? Math.round(1000 * ok / n) / 10 : null });
+const q = (p50: number | null) => ({ n: p50 == null ? 0 : 5, p50, p95: p50, max: p50 });
+export const METRICS: PilotMetrics = {
+  current: { generated_at: '2026-12-18T15:00:00Z', day: '2026-12-18',
+    pilot: { id: 'piloto-2', label: 'Piloto 2', since: 1797548400, started_at: '2026-12-17T06:00:00Z', day: 2, days: 14 },
+    accuracy: { requests: { reviewed: 6, confirmed: 5, corrected: 1, rejected: 0, client: ratio(5, 6), size: ratio(4, 4), product: ratio(3, 3) },
+      publications: { reviewed: 2, confirmed: 2, rejected: 0, pct: 100 } },
+    agreement: { client: ratio(19, 20) },
+    coverage: { order_photos: { total: 24, with_request: 23, by_rules: 2, awaiting_review: 1, pct: 95.8 },
+      requests: { total: 22, demand: 20, with_client: 19, with_official_client: 6, complete: 9, pct_client: 95, pct_official_client: 30, pct_complete: 45 },
+      products: { total: 14, professional_title: 13, pct: 92.9 } },
+    errors: { failed: 1, auto_retries: { sent: 1, done: 1 }, exceptions_for_review: 3 },
+    latency: { orders_seconds: q(420), recognition_seconds: q(300), cycle_seconds: q(4) },
+    consumption: { calls: 31, tokens: 410000, usd_estimated: 1.32, usd_per_day: 0.66, usd_per_request: 0.07,
+      budget: { max_tokens_total: 2600000, tokens_used: 410000, pct_used: 15.8 } } },
+  error: null, api: { n: 40, p50_ms: 35, p95_ms: 420, max_ms: 900 },
+};
+
 export function mockOpsApi(scenario: Scenario = 'data'): Partial<OpsApi> {
   const delay = <T>(value: T): Observable<T> => scenario === 'error' ? throwError(() => ({ status: 0 })) :
     scenario === 'slow' ? timer(60_000).pipe(map(() => value)) : of(value);
@@ -222,6 +240,7 @@ export function mockOpsApi(scenario: Scenario = 'data'): Partial<OpsApi> {
       confirmedPieces: 0, deniedPieces: 0, pendingNotices: 0, sellersToNotify: 0, awaitingInterpretation: 0 }, tasks: [], cycle: null,
       proposedCycle: { close: '2026-12-15', pickup: '2026-12-16' }, purchase: { cents: 0, complete: true, unknownPieces: 0 } } : HOME),
     pulse: () => delay({ version: '1', agent: HOME.agent, generatedAt: now }),
+    metrics: () => delay(empty ? { current: null, error: null, api: { n: 0, p50_ms: null, p95_ms: null, max_ms: null } } : METRICS),
     products: (q: Record<string, unknown>) => {
       const items = empty ? [] : PRODUCTS.filter(p => q['filter'] !== 'no_supplier' || !p.supplier);
       return delay<ProductPage>({ items, total: items.length, next: null, version: '1', categories: ['Ropa de dama', 'Accesorios'], suppliers: [north, south],

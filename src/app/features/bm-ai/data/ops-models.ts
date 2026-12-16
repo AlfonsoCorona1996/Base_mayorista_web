@@ -25,6 +25,8 @@ export interface Line {
   frozen: { confirmed: number; denied: number }; state: LineState; missing: string[]; actionable: boolean;
   attention: boolean; overDecided: boolean; supplier: SupplierRef | null; cycle: string | null; cost: Cost; price: number | null;
   reason: string | null; createdAt: number | null; version: number;
+  /** Request of an earlier pilot (kept visible). completedByRules: the agent missed the photo; the rules named the client. */
+  previousPilot?: boolean; completedByRules?: boolean;
   history?: { confirmed: number; denied: number; cycle: string | null; note: string | null; at: string; actor: string }[];
 }
 
@@ -46,6 +48,29 @@ export interface Page<T> { items: T[]; total: number; next: number | null; versi
 export interface ProductPage extends Page<Product> { categories: string[]; suppliers: { id: string; name: string }[]; withoutSupplier: number }
 export interface LineCounts { waiting: number; attention: number; confirmed: number; denied: number; partial: number; open: number }
 export interface LinePage extends Page<Line> { counts: LineCounts; suppliers: { id: string; name: string; count: number }[]; sellers: { id: string; name: string; count: number }[] }
+
+/** Automatic pilot metrics (observer, contract bm-021b.pilot-metrics.v1); only the fields the screens show. */
+export interface Ratio { n: number; ok: number; pct: number | null }
+export interface Quantiles { n: number; p50: number | null; p95: number | null; max: number | null }
+export interface PilotMetricsSnapshot {
+  generated_at: string; day: string;
+  pilot: { id: string; label: string | null; since: number; started_at: string; day: number; days: number | null } | null;
+  accuracy: { requests: { reviewed: number; confirmed: number; corrected: number; rejected: number; client: Ratio; size: Ratio; product: Ratio };
+    publications: { reviewed: number; confirmed: number; rejected: number; pct: number | null } };
+  agreement: { client: Ratio } | null;
+  coverage: { order_photos: { total: number; with_request: number; by_rules: number; awaiting_review: number; pct: number | null };
+    requests: { total: number; demand: number; with_client: number; with_official_client: number; complete: number;
+      pct_client: number | null; pct_official_client: number | null; pct_complete: number | null };
+    products: { total: number; professional_title: number; pct: number | null } };
+  errors: { failed: number; auto_retries: { sent: number; done: number }; exceptions_for_review: number };
+  latency: { orders_seconds: Quantiles; recognition_seconds: Quantiles; cycle_seconds: Quantiles };
+  consumption: { calls: number; tokens: number; usd_estimated: number | null; usd_per_day: number | null; usd_per_request: number | null;
+    budget: { max_tokens_total: number | null; tokens_used: number; pct_used: number | null } | null };
+}
+export interface PilotMetrics {
+  current: PilotMetricsSnapshot | null; error: string | null;
+  api: { n: number; p50_ms: number | null; p95_ms: number | null; max_ms: number | null };
+}
 
 export type AgentState = 'active' | 'stale' | 'offline' | 'halted' | 'failed';
 export interface AgentStatus { state: AgentState; checked: string | null; message: string; mode?: string }

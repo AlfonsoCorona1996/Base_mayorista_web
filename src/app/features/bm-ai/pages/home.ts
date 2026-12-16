@@ -8,12 +8,13 @@ import { OpsHome } from '../data/ops-home';
 import { OpsChrome } from '../data/ops-chrome';
 import { Task } from '../data/ops-models';
 import { BmEmpty } from '../ui/states';
+import { BmPilotPanel } from '../ui/pilot-panel';
 
 interface TaskView { icon: string; tone: string; title: string; detail: string; link: string[]; query?: Record<string, string> }
 
 @Component({
   selector: 'bm-home', standalone: true, changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DayPipe, MoneyPipe, BmEmpty], styleUrls: ['../ui/bm-base.css'],
+  imports: [RouterLink, DayPipe, MoneyPipe, BmEmpty, BmPilotPanel], styleUrls: ['../ui/bm-base.css'],
   template: `
     @if (home.error() && !home.data()) {
       <bm-empty tone="error" icon="cloud_off" heading="No se pudo cargar el resumen" [text]="home.error()" action="Reintentar" (act)="home.load()" />
@@ -91,6 +92,7 @@ interface TaskView { icon: string; tone: string; title: string; detail: string; 
           <p class="meta note">{{ h.counts.processingPublications }} publicaci{{ h.counts.processingPublications === 1 ? 'ón' : 'ones' }} del grupo general en procesamiento (Mercancía › En procesamiento). No son mercancía hasta que el agente las reconozca.</p>
         }
       </section>
+      <bm-pilot-panel />
     } @else {
       <div class="loading" role="status" aria-label="Cargando resumen">
         <div class="skeleton" style="height: 132px"></div>
