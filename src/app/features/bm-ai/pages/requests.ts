@@ -17,6 +17,7 @@ import { BmManualSheet } from '../ui/manual-sheet';
 import { BmPartialSheet } from '../ui/partial-sheet';
 import { BmPhoto } from '../ui/photo';
 import { BmRequestRow, DecisionIntent } from '../ui/request-row';
+import { BmIntakeTray } from '../ui/intake-tray';
 import { BmEmpty, BmSkeletonRows } from '../ui/states';
 
 const STATES = [
@@ -38,7 +39,7 @@ const SIZES = [10, 25, 50];
 @Component({
   selector: 'bm-requests', standalone: true, changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [BmRequestRow, BmPhoto, BmEmpty, BmSkeletonRows, BmPartialSheet, BmAssignSupplier, BmLineDetail, BmReviewSheet, BmClientPicker, BmGallery,
-    BmManualSheet, MoneyPipe],
+    BmManualSheet, MoneyPipe, BmIntakeTray],
   styleUrls: ['../ui/bm-base.css'],
   template: `
     <div class="kpis" role="group" aria-label="Filtrar por estado">
@@ -147,6 +148,7 @@ const SIZES = [10, 25, 50];
       @if (error() && !page()) {
         <bm-empty tone="error" icon="cloud_off" heading="No se pudieron cargar las solicitudes" [text]="error()" action="Reintentar" (act)="load()" />
       } @else if (page(); as p) {
+        <bm-intake-tray kind="requests" />
         @if (p.items.length) {
           <div class="bulkbar">
             <label class="all"><input type="checkbox" [checked]="allSelected()" [indeterminate]="someSelected()" [disabled]="!selectableIds().length" (change)="selectAll()" />
@@ -175,7 +177,7 @@ const SIZES = [10, 25, 50];
           @if (q() || activeFilters().length) {
             <bm-empty icon="search_off" heading="Sin resultados" text="Ninguna solicitud coincide con los filtros." action="Quitar filtros" (act)="clearFilters()" />
           } @else if (state() === 'espera') {
-            <bm-empty icon="task_alt" heading="No hay solicitudes en espera" text="Las nuevas solicitudes del grupo de pedidos aparecerán aquí listas para confirmar o negar." />
+            <bm-empty icon="task_alt" heading="No hay solicitudes interpretadas en espera" text="Las solicitudes que el agente interprete aparecerán aquí listas para confirmar o negar. Las posibles solicitudes todavía sin interpretar están en «Por interpretar»." />
           } @else { <bm-empty icon="inbox" heading="No hay solicitudes en este estado" /> }
         }
         @if (p.total) {

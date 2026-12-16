@@ -2,6 +2,7 @@ import { Observable, of, throwError, timer } from 'rxjs';
 import { map } from 'rxjs/operators';
 import type { OpsApi } from '../data/ops-api';
 import {
+  Intake,
   AliasProposals, ClientSearch, CycleDetail, CycleList, Home, Line, LinePage, Notices, PhotoRef, Product, ProductDetail, ProductPage, Purchases,
   Suppliers, SupplierRef,
 } from '../data/ops-models';
@@ -243,6 +244,17 @@ export function mockOpsApi(scenario: Scenario = 'data'): Partial<OpsApi> {
     cycle: () => delay(CYCLE),
     notices: () => delay(empty ? { ...NOTICES, batches: [], history: [], awaitingClient: 0 } : NOTICES),
     suppliers: () => delay(SUPPLIERS),
+    intake: () => delay<Intake>({ agent: { state: 'active', checked: new Date(now).toISOString(), message: 'Observando.' },
+      publications: empty ? [] : [{ id: 'pub_c1', stage: 'candidate', validation: 'open', recognition: 'not_ready',
+        text: 'NUEVO SUÉTER RAYAS · Unitalla · Precio público $399', photos: [PHOTO('p1'), PHOTO('p2')], photoProposals: 2,
+        announcedPrices: [{ amount: '399', currency: null, kind: 'publication' }], sizes: ['UNITALLA'], openIssues: [], pendingMessages: 0,
+        context: [], publishedAt: now - 3 * H }],
+      requests: empty ? [] : [{ id: 'line_c1', request: 'req_c1', origin: 'orders_group', seller: { id: 'sel_a', name: 'Lupita' },
+        client: 'Rosa Méndez', size: 'M', color: null, quantity: null, productId: 'pub_c1', productLink: 'proposed', photos: [PHOTO('r1')],
+        messages: 3, text: 'Talla M · Rosa Méndez', review: ['awaiting_semantic_interpretation', 'product_proposed'], cancelled: false,
+        createdAt: now - 2 * H }],
+      counts: { publications: empty ? 0 : 1, stages: { candidate: empty ? 0 : 1 }, requests: empty ? 0 : 1, requestsWithClient: empty ? 0 : 1,
+        requestsWithPhoto: empty ? 0 : 1, requestsWithoutProduct: 0 }, version: '1' }),
     clients: (q: { q?: string; request?: string }) => {
       const text = (q.q ?? '').toLowerCase();
       return delay<ClientSearch>(empty ? { ...CLIENTS, items: [] } :

@@ -13,6 +13,7 @@ import { BmManualSheet } from '../ui/manual-sheet';
 import { BmProductCard } from '../ui/product-card';
 import { BmProductDetail } from '../ui/product-detail';
 import { BmEmpty } from '../ui/states';
+import { BmIntakeTray } from '../ui/intake-tray';
 
 const FILTERS = [
   { id: 'todos', api: 'all' },
@@ -24,7 +25,7 @@ const PAGE = 40;
 
 @Component({
   selector: 'bm-merchandise', standalone: true, changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BmProductCard, BmEmpty, BmAssignSupplier, BmProductDetail, BmGallery, BmManualSheet], styleUrls: ['../ui/bm-base.css'],
+  imports: [BmProductCard, BmEmpty, BmAssignSupplier, BmProductDetail, BmGallery, BmManualSheet, BmIntakeTray], styleUrls: ['../ui/bm-base.css'],
   template: `
     <div class="tools" role="search">
       <div class="search-row">
@@ -83,10 +84,11 @@ const PAGE = 40;
       } @else if (q() || filter() !== 'todos' || supplier() || category()) {
         <bm-empty icon="search_off" heading="Sin resultados" text="Ningún producto coincide con la búsqueda o el filtro." action="Ver todos" (act)="clear()" />
       } @else {
-        <bm-empty icon="apparel" heading="Todavía no hay mercancía"
-          text="Las publicaciones que el agente reconozca en el grupo general aparecerán aquí con sus fotos. También puedes agregar mercancía a mano."
+        <bm-empty icon="apparel" heading="Todavía no hay mercancía reconocida"
+          text="Solo aparecen aquí las publicaciones que el agente reconoció como mercancía, con sus fotos. Lo capturado que aún no se reconoce queda en «En procesamiento». También puedes agregar mercancía a mano."
           action="Agregar mercancía" (act)="manual.set(true)" />
       }
+      <bm-intake-tray kind="publications" />
     } @else {
       <ul class="grid" aria-hidden="true">
         @for (i of [1, 2, 3, 4, 5, 6]; track i) { <li class="ghost"><div class="skeleton ph"></div><div class="skeleton l"></div><div class="skeleton s"></div></li> }

@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import {
   CycleDetail, CycleList, Decision, DecisionResult, Home, LinePage, ManualItem, Notices, ProductPage, ProductDetail, Pulse, Purchases,
-  SupplierRef, Suppliers, WriteResult, Line, ClientSearch, AliasProposals,
+  SupplierRef, Suppliers, WriteResult, Line, ClientSearch, AliasProposals, Intake,
 } from './ops-models';
 
 type Query = Record<string, string | number | null | undefined>;
@@ -28,6 +28,7 @@ export class OpsApi {
 
   home() { return this.get<Home>('/home'); }
   pulse() { return this.get<Pulse>('/pulse'); }
+  intake() { return this.get<Intake>('/intake'); }
   products(q: Query) { return this.get<ProductPage>('/products', q); }
   product(id: string) { return this.get<{ product: ProductDetail; version: string }>('/products/' + encodeURIComponent(id)); }
   lines(q: Query) { return this.get<LinePage>('/requests', q); }
