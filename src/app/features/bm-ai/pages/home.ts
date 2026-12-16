@@ -85,7 +85,10 @@ interface TaskView { icon: string; tone: string; title: string; detail: string; 
             <span class="meta">{{ h.purchase.complete ? 'Piezas confirmadas × costo' : 'Incompleta: ' + pieces(h.purchase.unknownPieces) + ' sin costo' }}</span></a>
         </div>
         @if (h.counts.awaitingInterpretation) {
-          <p class="meta note">{{ h.counts.awaitingInterpretation }} mensajes del grupo esperan interpretación y todavía no cuentan como solicitudes.</p>
+          <p class="meta note">{{ h.counts.awaitingInterpretation }} posible{{ h.counts.awaitingInterpretation === 1 ? '' : 's' }} solicitud{{ h.counts.awaitingInterpretation === 1 ? '' : 'es' }} del grupo de pedidos espera{{ h.counts.awaitingInterpretation === 1 ? '' : 'n' }} interpretación (Solicitudes › Por interpretar). Todavía no cuentan como demanda.</p>
+        }
+        @if (h.counts.processingPublications) {
+          <p class="meta note">{{ h.counts.processingPublications }} publicaci{{ h.counts.processingPublications === 1 ? 'ón' : 'ones' }} del grupo general en procesamiento (Mercancía › En procesamiento). No son mercancía hasta que el agente las reconozca.</p>
         }
       </section>
     } @else {

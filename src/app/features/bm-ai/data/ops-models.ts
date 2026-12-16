@@ -64,7 +64,7 @@ export interface Home {
   agent: AgentStatus; cycle: CycleSummary | null; proposedCycle: { close: string; pickup: string } | null;
   counts: { productsWithoutSupplier: number; productsWithoutSupplierTotal: number; waiting: number; waitingPieces: number;
     ambiguous: number; blockedBySupplier: number; confirmedPieces: number; deniedPieces: number; pendingNotices: number;
-    sellersToNotify: number; awaitingInterpretation: number };
+    sellersToNotify: number; awaitingInterpretation: number; processingPublications?: number };
   purchase: { cents: number; complete: boolean; unknownPieces: number }; tasks: Task[]; version: string;
 }
 
@@ -108,6 +108,23 @@ export interface Notices {
   history: NoticeItem[]; awaitingClient: number; withoutRecipient: number; version: string;
 }
 export interface Suppliers { directoryAvailable: boolean; recent: SupplierRef[]; items: (SupplierRef & { active?: boolean })[] }
+/** Processing trays: captured publications that are not merchandise yet and request candidates not yet interpreted. */
+export interface IntakePublication {
+  id: string; stage: 'candidate' | 'interpreted' | 'review' | string; validation: string; recognition: string; text: string | null;
+  photos: string[]; photoProposals: number; announcedPrices: { amount: string; currency: string | null; kind: string }[];
+  sizes: string[]; openIssues: string[]; pendingMessages: number; context: { role: string; text: string }[]; publishedAt: number | null;
+}
+export interface IntakeRequest {
+  id: string; request: string; origin: string; seller: SellerRef | null; client: string | null; size: string | null; color: string | null;
+  quantity: number | null; productId: string | null; productLink: string; photos: string[]; messages: number; text: string;
+  review: string[]; cancelled: boolean; createdAt: number | null;
+}
+export interface Intake {
+  agent: AgentStatus; publications: IntakePublication[]; requests: IntakeRequest[];
+  counts: { publications: number; stages: Record<string, number>; requests: number; requestsWithClient: number;
+    requestsWithPhoto: number; requestsWithoutProduct: number };
+  version: string;
+}
 export interface Pulse { version: string; agent: AgentStatus; generatedAt: number }
 export interface WriteResult { batch: string; seq: number; replayed: boolean; [key: string]: unknown }
 export interface DecisionResult extends WriteResult { requests: string[]; notices: number; withoutRecipient: number }
