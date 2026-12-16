@@ -174,13 +174,16 @@ export class BmAiShell {
 
   constructor() {
     let started = false;
+    let seen: string | null = null;
     effect(() => {
       if (this.access.state() !== 'ready') return;
-      this.pulse.version();
-      // Only the access state and the pulse version trigger a reload; never the data the reload writes.
+      const version = this.pulse.version();
+      // Only the access state and the pulse version trigger a reload; never the data the reload writes. The first
+      // version reported after the initial load is the same data, so it does not load the summary twice.
       untracked(() => {
-        if (!started) { started = true; this.pulse.start(this.destroy); }
-        this.home.load();
+        if (!started) { started = true; this.pulse.start(this.destroy); this.home.load(); seen = version; return; }
+        if (seen === null && version !== null) { seen = version; return; }
+        if (version !== seen) { seen = version; this.home.load(); }
       });
     });
   }
