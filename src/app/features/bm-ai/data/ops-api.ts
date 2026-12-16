@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import {
   CycleDetail, CycleList, Decision, DecisionResult, Home, LinePage, ManualItem, Notices, ProductPage, ProductDetail, Pulse, Purchases,
-  SupplierRef, Suppliers, WriteResult, Line, ClientSearch, AliasProposals, Intake,
+  SupplierRef, Suppliers, WriteResult, Line, ClientSearch, AliasProposals, Intake, BatchReviewResult,
 } from './ops-models';
 
 type Query = Record<string, string | number | null | undefined>;
@@ -74,6 +74,10 @@ export class OpsApi {
     return this.post<{ reviewId: number | string }>('/requests/' + encodeURIComponent(request) + '/client', body, key);
   }
   decideAlias(body: { proposal: string; decision: 'approve' | 'reject' }, key: string) { return this.post('/aliases/decisions', body, key); }
+  /** Audited batch review from the exceptions tray (each item keeps its own revision check and receipt). */
+  reviewBatch(kind: 'publications' | 'requests', ids: string[], decision: 'confirm' | 'reject', key: string) {
+    return this.post<BatchReviewResult>('/' + kind + '/review', { ids, decision }, key);
+  }
   uploadMedia(file: Blob) {
     return this.http.post<{ sha: string; mime: string }>(this.base + '/media', file,
       { headers: { ...this.headers, 'Content-Type': file.type || 'application/octet-stream' } });

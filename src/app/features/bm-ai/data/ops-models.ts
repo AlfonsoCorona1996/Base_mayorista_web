@@ -109,22 +109,27 @@ export interface Notices {
 }
 export interface Suppliers { directoryAvailable: boolean; recent: SupplierRef[]; items: (SupplierRef & { active?: boolean })[] }
 /** Processing trays: captured publications that are not merchandise yet and request candidates not yet interpreted. */
+/** Why an item is in the tray, and whether it needs a person (exceptions) or is the agent's queued work. */
+export interface IntakeException { kind: string; actionable: boolean }
 export interface IntakePublication {
   id: string; stage: 'candidate' | 'interpreted' | 'review' | string; validation: string; recognition: string; text: string | null;
+  recognitionIssues?: string[]; rejectedTitle?: string | null; autoConfirmed?: number; exception: IntakeException;
   photos: string[]; photoProposals: number; announcedPrices: { amount: string; currency: string | null; kind: string }[];
   sizes: string[]; openIssues: string[]; pendingMessages: number; context: { role: string; text: string }[]; publishedAt: number | null;
 }
 export interface IntakeRequest {
   id: string; request: string; origin: string; seller: SellerRef | null; client: string | null; size: string | null; color: string | null;
   quantity: number | null; productId: string | null; productLink: string; photos: string[]; messages: number; text: string;
-  review: string[]; cancelled: boolean; createdAt: number | null;
+  review: string[]; cancelled: boolean; createdAt: number | null; exception: IntakeException;
 }
 export interface Intake {
   agent: AgentStatus; publications: IntakePublication[]; requests: IntakeRequest[];
   counts: { publications: number; stages: Record<string, number>; requests: number; requestsWithClient: number;
-    requestsWithPhoto: number; requestsWithoutProduct: number };
+    requestsWithPhoto: number; requestsWithoutProduct: number; publicationExceptions?: number; requestExceptions?: number;
+    publicationKinds?: Record<string, number>; requestKinds?: Record<string, number> };
   version: string;
 }
+export interface BatchReviewResult { results: { id: string; status: 'done' | 'skipped' | 'failed'; reason?: string }[]; done: number }
 export interface Pulse { version: string; agent: AgentStatus; generatedAt: number }
 export interface WriteResult { batch: string; seq: number; replayed: boolean; [key: string]: unknown }
 export interface DecisionResult extends WriteResult { requests: string[]; notices: number; withoutRecipient: number }

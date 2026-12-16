@@ -14,6 +14,7 @@ import { BmAiShell } from './pages/shell';
 import { RequestsPage } from './pages/requests';
 import { CLIENTS, LINES, mockOpsApi } from './testing/ops-fixtures';
 import { BmClientPicker } from './ui/client-picker';
+import { BmIntakeTray } from './ui/intake-tray';
 import { BmAliasReview } from './ui/alias-review';
 import { BmPieces } from './ui/pieces';
 import { DecisionIntent, BmRequestRow } from './ui/request-row';
@@ -120,6 +121,38 @@ describe('Base Mayorista AI V1', () => {
     // First load plus one reload for the first pulse version; then it must stop.
     expect(settled).toBeLessThanOrEqual(2);
     expect(calls).toBe(settled);
+  });
+
+  it('abrir una solicitud no recarga la lista ni borra la selección', async () => {
+    const mock = mockOpsApi();
+    let calls = 0;
+    const api = { ...mock, lines: (q: Record<string, string | number | null | undefined>) => { calls++; return mock.lines!(q); } };
+    TestBed.configureTestingModule({ imports: [RequestsPage], providers: [provideRouter([]), { provide: OpsApi, useValue: api },
+      { provide: OPS_SESSION_KEY, useValue: () => 'spec' }, { provide: ObserverAccess, useValue: { state: signal('ready') } }] });
+    const fixture = TestBed.createComponent(RequestsPage);
+    for (let i = 0; i < 4; i++) { fixture.detectChanges(); await flush(); }
+    const page = fixture.componentInstance;
+    const settled = calls;
+    page.toggle('line_x');
+    page.openLine(LINES[0].id);
+    for (let i = 0; i < 4; i++) { fixture.detectChanges(); await flush(); }
+    expect(calls).toBe(settled);
+    expect(page.selected().has('line_x')).toBeTrue();
+  });
+
+  it('la bandeja lista solo excepciones que requieren a una persona; la cola del agente es una línea', async () => {
+    TestBed.configureTestingModule({ imports: [BmIntakeTray], providers: [provideRouter([]), { provide: OpsApi, useValue: mockOpsApi() },
+      { provide: OPS_SESSION_KEY, useValue: () => 'spec' }] });
+    const fixture = TestBed.createComponent(BmIntakeTray);
+    fixture.componentRef.setInput('kind', 'requests');
+    for (let i = 0; i < 3; i++) { fixture.detectChanges(); await flush(); }
+    expect(fixture.componentInstance.actionable().length).toBe(0);
+    expect(fixture.componentInstance.queued()).toBe(1);
+    expect(fixture.nativeElement.textContent).toContain('No cuentan como demanda');
+    fixture.componentRef.setInput('kind', 'publications');
+    for (let i = 0; i < 2; i++) { fixture.detectChanges(); await flush(); }
+    expect(fixture.componentInstance.actionable().length).toBe(1);
+    expect(fixture.nativeElement.textContent).toContain('Requiere tu revisión');
   });
 
   it('la decisión envía la versión, la revisión, el proveedor y el ciclo vistos', async () => {

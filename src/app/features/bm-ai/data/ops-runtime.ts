@@ -90,6 +90,26 @@ export class OpsPulse {
   private stop() { if (this.timer) clearInterval(this.timer); this.timer = null; }
 }
 
+// Last page of each list (per session and query), so returning to a section shows it at once while a silent
+// refresh runs. Isolated per user and business like the photos; cleared when the session changes.
+@Injectable({ providedIn: 'root' })
+export class OpsCache {
+  private readonly session = inject(OPS_SESSION_KEY);
+  private sessionKey: string | null = null;
+  private readonly entries = new Map<string, unknown>();
+  get<T>(key: string): T | null { this.check(); return (this.entries.get(key) as T | undefined) ?? null; }
+  set<T>(key: string, value: T) {
+    this.check();
+    this.entries.delete(key);
+    this.entries.set(key, value);
+    while (this.entries.size > 40) this.entries.delete(this.entries.keys().next().value as string);
+  }
+  private check() {
+    const session = this.session();
+    if (session !== this.sessionKey) { this.entries.clear(); this.sessionKey = session; }
+  }
+}
+
 export interface Toast { id: number; text: string; tone: 'ok' | 'error' | 'info'; action?: { label: string; run: () => void } }
 
 // One polite live region for results; errors are assertive. A toast with an action (Deshacer) stays longer.

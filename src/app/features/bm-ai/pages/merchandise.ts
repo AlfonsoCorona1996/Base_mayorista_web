@@ -6,7 +6,7 @@ import { OpsApi, failure } from '../data/ops-api';
 import { OpsHome } from '../data/ops-home';
 import { Product, ProductPage } from '../data/ops-models';
 import { OpsChrome } from '../data/ops-chrome';
-import { OpsPulse } from '../data/ops-runtime';
+import { OpsCache, OpsPulse } from '../data/ops-runtime';
 import { BmAssignSupplier, SupplierTarget } from '../ui/assign-supplier';
 import { BmGallery } from '../ui/gallery';
 import { BmManualSheet } from '../ui/manual-sheet';
@@ -88,7 +88,7 @@ const PAGE = 40;
           text="Solo aparecen aquí las publicaciones que el agente reconoció como mercancía, con sus fotos. Lo capturado que aún no se reconoce queda en «En procesamiento». También puedes agregar mercancía a mano."
           action="Agregar mercancía" (act)="manual.set(true)" />
       }
-      <bm-intake-tray kind="publications" />
+      <bm-intake-tray kind="publications" (changed)="refresh()" />
     } @else {
       <ul class="grid" aria-hidden="true">
         @for (i of [1, 2, 3, 4, 5, 6]; track i) { <li class="ghost"><div class="skeleton ph"></div><div class="skeleton l"></div><div class="skeleton s"></div></li> }
@@ -155,6 +155,7 @@ const PAGE = 40;
 })
 export class MerchandisePage {
   private readonly api = inject(OpsApi);
+  private readonly cache = inject(OpsCache);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly pulse = inject(OpsPulse);
@@ -194,14 +195,18 @@ export class MerchandisePage {
   load() {
     this.sub?.unsubscribe();
     this.error.set('');
+    const key = 'products:' + JSON.stringify(this.query(0, PAGE));
+    const cached = this.cache.get<ProductPage>(key);
+    if (cached) this.page.set(cached);
     this.sub = this.api.products(this.query(0, PAGE)).subscribe({
       next: p => {
         this.page.set(p);
+        this.cache.set(key, p);
         if (this.pendingSelectAll && this.filter() === 'sin_proveedor') {
           this.pendingSelectAll = false;
           this.selected.set(new Set(p.items.map(i => i.id)));
         }
-      }, error: e => this.error.set(failure(e).message),
+      }, error: e => { if (!cached) this.error.set(failure(e).message); },
     });
   }
   /** Silent refresh of the loaded range: no skeleton, scroll and selection stay. */

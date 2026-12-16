@@ -72,7 +72,26 @@ const MISSING: Record<string, string> = {
   client_identity_conflict: 'Contradice la clienta ya identificada',
   inherited_after_product_change: 'Cambió el producto: confirma talla, color y cantidad',
   color_requirement_unknown: 'Sin confirmar si el color aplica',
+  client_from_rules_review: 'Clienta leída del chat con duda: confírmala', contradicts_visual_match: 'La foto se parece a otro producto',
+  cross_seller_evidence: 'Mezcla mensajes de otra vendedora', photo_outside_support: 'Foto fuera de la solicitud',
+  role_conflict: 'Mensaje con dos interpretaciones',
+  // Informational (visible, never blocking).
+  client_from_rules: 'Clienta leída del chat', size_from_rules: 'Talla leída del chat', quantity_assumed_one: '1 pieza (no se escribió cantidad)',
+  reconciled_visually: 'Misma foto que la publicación', reconciled_with_history: 'Producto ya registrado en el catálogo',
+  publication_in_review: 'Publicación con fotos por confirmar', product_from_order_photo: 'Producto identificado por la foto del pedido',
+  size_not_applicable: 'Producto sin tallas', size_single_offered: 'Única talla ofrecida', model_uncertain_resolved: 'Duda del agente resuelta por la evidencia',
 };
+/** Exception kinds of the processing tray, in the operator's words. */
+export const EXCEPTION: Record<string, { title: string; hint: string }> = {
+  association_review: { title: 'Fotos por confirmar', hint: 'El agente y la regla de ráfaga no coinciden, o hay fotos ambiguas.' },
+  recognition_unsatisfactory: { title: 'Sin nombre profesional', hint: 'El reconocimiento se ejecutó, pero el título no pasó el control de calidad.' },
+  model_omitted: { title: 'Foto de pedido sin solicitud', hint: 'El agente no la incluyó en ninguna solicitud; revisa si es un pedido.' },
+};
+const RECOGNITION_ISSUE: Record<string, string> = {
+  generic_title: 'título genérico', promotional_title: 'título promocional', commercial_data_in_title: 'precio o talla en el título',
+  type_only_with_visible_traits: 'solo el tipo, con rasgos visibles', title_type_unsupported: 'tipo sin respaldo', title_missing: 'sin título',
+};
+export const recognitionIssue = (code: string) => RECOGNITION_ISSUE[code] ?? code.replaceAll('_', ' ');
 export const missingLabel = (code: string) => MISSING[code] ?? code.replaceAll('_', ' ');
 
 const DRIFT: Record<string, string> = { revision: 'la interpretación', productId: 'el producto', client: 'la clienta', clientId: 'la clienta identificada',

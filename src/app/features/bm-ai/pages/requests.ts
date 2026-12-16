@@ -1,14 +1,14 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Subscription } from 'rxjs';
+import { Subscription, firstValueFrom } from 'rxjs';
 import { OpsApi, failure } from '../data/ops-api';
 import { OpsActions } from '../data/ops-actions';
 import { OpsChrome } from '../data/ops-chrome';
 import { MoneyPipe, pieces, variantText } from '../data/ops-format';
 import { OpsHome } from '../data/ops-home';
 import { Line, LinePage, Purchases, SupplierGroup } from '../data/ops-models';
-import { OpsPulse } from '../data/ops-runtime';
+import { OpsCache, OpsFeedback, OpsPulse } from '../data/ops-runtime';
 import { BmAssignSupplier, SupplierTarget } from '../ui/assign-supplier';
 import { BmGallery } from '../ui/gallery';
 import { BmLineDetail, BmReviewSheet } from '../ui/line-detail';
@@ -35,6 +35,9 @@ const VIEWS = [
 type ViewId = typeof VIEWS[number]['id'];
 type CountKey = 'waiting' | 'attention' | 'confirmed' | 'denied' | 'open' | 'partial';
 const SIZES = [10, 25, 50];
+
+const REVIEWABLE = new Set(['model_uncertain', 'link_not_exact', 'product_link_unconfirmed', 'client_from_rules_review',
+  'product_alternatives', 'client_alternatives', 'publication_not_ready', 'contradicts_visual_match', 'needs_review']);
 
 @Component({
   selector: 'bm-requests', standalone: true, changeDetection: ChangeDetectionStrategy.OnPush,
@@ -148,7 +151,15 @@ const SIZES = [10, 25, 50];
       @if (error() && !page()) {
         <bm-empty tone="error" icon="cloud_off" heading="No se pudieron cargar las solicitudes" [text]="error()" action="Reintentar" (act)="load()" />
       } @else if (page(); as p) {
-        <bm-intake-tray kind="requests" />
+        <bm-intake-tray kind="requests" (changed)="refresh()" />
+        @if (reviewable().length) {
+          <div class="batch-review" role="region" aria-label="Revisión por lote">
+            <span class="icon" aria-hidden="true">fact_check</span>
+            <p><strong>{{ reviewable().length }}</strong> solicitud{{ reviewable().length === 1 ? '' : 'es' }} de esta página solo
+              necesita{{ reviewable().length === 1 ? '' : 'n' }} que confirmes la interpretación del agente (producto propuesto o duda).</p>
+            <button type="button" class="btn" [disabled]="reviewBusy()" (click)="confirmReviewable()">Confirmar interpretación</button>
+          </div>
+        }
         @if (p.items.length) {
           <div class="bulkbar">
             <label class="all"><input type="checkbox" [checked]="allSelected()" [indeterminate]="someSelected()" [disabled]="!selectableIds().length" (change)="selectAll()" />
@@ -251,6 +262,9 @@ const SIZES = [10, 25, 50];
     .group-by .input { padding-left: 40px; color: var(--bm-accent); font-weight: 600; }
     .active { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--ui-space-12); }
     .chip-x { border: 0; cursor: pointer; min-height: 32px; font: inherit; font-size: var(--bm-t-meta); font-weight: 600; }
+    .batch-review { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; margin: 0 0 var(--ui-space-12);
+      border: 1px solid var(--bm-line); border-radius: var(--ui-radius-sm); background: var(--bm-surface-2); }
+    .batch-review p { margin: 0; flex: 1; min-width: 220px; }
     .bulkbar { display: none; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: var(--ui-space-8) 0 var(--ui-space-12); border-bottom: 1px solid var(--bm-line); margin-bottom: var(--ui-space-12); }
     .all { display: inline-flex; align-items: center; gap: 10px; min-height: var(--ui-touch-target-min); margin-right: auto; cursor: pointer; }
     .all input { width: 22px; height: 22px; accent-color: var(--bm-accent); }
@@ -324,12 +338,14 @@ const SIZES = [10, 25, 50];
 })
 export class RequestsPage {
   private readonly api = inject(OpsApi);
+  private readonly cache = inject(OpsCache);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly pulse = inject(OpsPulse);
   private readonly home = inject(OpsHome);
   private readonly destroy = inject(DestroyRef);
   readonly actions = inject(OpsActions);
+  private readonly feedback = inject(OpsFeedback);
   readonly states = STATES;
   readonly tiles = STATES.filter(s => s.id !== 'parciales');
   readonly views = VIEWS;
@@ -344,8 +360,10 @@ export class RequestsPage {
   readonly pageNo = computed(() => Math.max(1, Math.trunc(Number(this.params().get('pagina')) || 1)));
   readonly offset = computed(() => (this.pageNo() - 1) * this.size());
   readonly lineId = computed(() => this.params().get('solicitud'));
+  // Compared by value: opening a request (?solicitud=) changes the URL but not the filters, so the list is not reloaded.
   readonly filters = computed(() => ({ supplier: this.params().get('proveedor'), seller: this.params().get('vendedora'),
-    product: this.params().get('producto'), cycle: this.params().get('ciclo') }));
+    product: this.params().get('producto'), cycle: this.params().get('ciclo') }),
+    { equal: (a, b) => a.supplier === b.supplier && a.seller === b.seller && a.product === b.product && a.cycle === b.cycle });
   readonly page = signal<LinePage | null>(null);
   readonly purchases = signal<Purchases | null>(null);
   readonly error = signal('');
@@ -381,6 +399,11 @@ export class RequestsPage {
     return out;
   });
   readonly activeCount = computed(() => this.activeFilters().length + (this.view() !== 'lista' ? 1 : 0));
+  // Requests whose only open points are the agent's interpretation (a person settles them in one review) and,
+  // possibly, the supplier assignment (a separate operational step). Missing indispensable data is never batched.
+  readonly reviewable = computed(() => (this.page()?.items ?? []).filter(l => l.state !== 'closed' && l.missing.some(c => REVIEWABLE.has(c)) &&
+    l.missing.every(c => REVIEWABLE.has(c) || c === 'supplier_missing')));
+  readonly reviewBusy = signal(false);
   readonly selectableIds = computed(() => (this.page()?.items ?? []).filter(l => l.actionable && (l.waiting ?? 0) > 0).map(l => l.id));
   readonly selectedLines = computed(() => (this.page()?.items ?? []).filter(l => this.selected().has(l.id) && l.actionable && (l.waiting ?? 0) > 0));
   readonly allSelected = computed(() => this.selectableIds().length > 0 && this.selectableIds().every(id => this.selected().has(id)));
@@ -429,7 +452,11 @@ export class RequestsPage {
   load() {
     this.sub?.unsubscribe();
     this.error.set('');
-    this.sub = this.api.lines(this.query()).subscribe({ next: p => this.page.set(p), error: e => this.error.set(failure(e).message) });
+    const key = 'lines:' + JSON.stringify(this.query());
+    const cached = this.cache.get<LinePage>(key);
+    if (cached) this.page.set(cached);
+    this.sub = this.api.lines(this.query()).subscribe({ next: p => { this.page.set(p); this.cache.set(key, p); },
+      error: e => { if (!cached) this.error.set(failure(e).message); } });
   }
   loadPurchases() {
     this.purchasesError.set('');
@@ -471,6 +498,23 @@ export class RequestsPage {
     this.selected.set(new Set([...this.selected(), ...lines.filter(l => l.actionable && (l.waiting ?? 0) > 0).map(l => l.id)]));
   }
 
+  async confirmReviewable() {
+    const ids = this.reviewable().map(l => l.id);
+    if (!ids.length || this.reviewBusy()) return;
+    this.reviewBusy.set(true);
+    try {
+      const result = await this.actions.run('requests:review:' + ids.join(','), ['requests-review', ids],
+        key => firstValueFrom(this.api.reviewBatch('requests', ids, 'confirm', key)), null, () => undefined);
+      if (result) {
+        const skipped = result.results.filter(r => r.status !== 'done').length;
+        this.feedback.show(`${result.done} solicitud${result.done === 1 ? '' : 'es'} confirmada${result.done === 1 ? '' : 's'}` +
+          (skipped ? `; ${skipped} necesita${skipped === 1 ? '' : 'n'} revisión individual.` : '.'), skipped ? 'info' : 'ok');
+      }
+    } catch { /* the action runner already reported the error */ } finally {
+      this.reviewBusy.set(false);
+      this.refresh();
+    }
+  }
   decide(intent: DecisionIntent) { void this.actions.decide([intent], { kind: intent.verb, reload: () => this.refresh() }); }
   savePartial(line: Line, r: { confirmed: number; denied: number; note: string | null }) {
     void this.actions.decide([{ line, confirmed: r.confirmed, denied: r.denied }], { note: r.note, reload: () => this.refresh() })
