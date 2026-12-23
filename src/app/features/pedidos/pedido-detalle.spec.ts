@@ -119,7 +119,7 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
             loadFromFirestore: loadInventory,
           },
         },
-        { provide: NormalizedListingsService, useValue: { getRawPostImageUrls } },
+        { provide: NormalizedListingsService, useValue: { getRawPostImageUrls, loadAllValidated: jasmine.createSpy("loadAllValidated").and.resolveTo([]) } },
         { provide: CatalogProductsService, useValue: { searchCatalog: searchCatalogProducts } },
         { provide: CatalogImportJobsService, useValue: { stop: () => {}, completedJobs: () => [] } },
         { provide: BarcodeProductLookupService, useValue: {} },
@@ -135,6 +135,7 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
           },
         },
         { provide: ManualProductHistoryService, useValue: {
+          load: jasmine.createSpy("load").and.resolveTo(),
           record: jasmine.createSpy("record").and.resolveTo(), entries: () => [], search: () => [],
         } },
         { provide: ReturnsService, useValue: {} },
@@ -162,6 +163,59 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
     // Deliberadamente NO se llama a fixture.detectChanges(): eso dispararia
     // ngOnInit() (watch() de servicios reales, resolucion de ruta), que no
     // aplica a pruebas de logica pura de descuento/tabs.
+  });
+
+  describe("Inventario al cambiar de pestaña", () => {
+    beforeEach(() => {
+      spyOn(component, "orderBusinessId").and.returnValue("bm");
+      spyOnProperty(document, "visibilityState", "get").and.returnValue("visible");
+    });
+
+    it("reutiliza una consulta reciente y vuelve a pedir existencias sin movimientos tras seis segundos", fakeAsync(() => {
+      component["onVisibilityChange"]();
+      expect(loadInventory).not.toHaveBeenCalled();
+      component.addItemModalOpen.set(true);
+      component["onVisibilityChange"]();
+      component["onWindowFocus"]();
+      flushMicrotasks();
+      tick(5999);
+      component["onVisibilityChange"]();
+      flushMicrotasks();
+      expect(loadInventory).toHaveBeenCalledOnceWith({ includeMovements: false });
+      tick(1);
+      component["onWindowFocus"]();
+      flushMicrotasks();
+      expect(loadInventory).toHaveBeenCalledTimes(2);
+      expect(component.inventoryLoaded()).toBeTrue();
+    }));
+
+    it("permite reintento manual y descarta la carga reciente si falla el inventario", fakeAsync(() => {
+      component.addItemModalOpen.set(true);
+      component.retryAddItemInventory();
+      flushMicrotasks();
+      loadInventory.and.rejectWith(new Error("sin conexión"));
+      component.retryAddItemInventory();
+      flushMicrotasks();
+      expect(component.inventorySourceError()).toBeTruthy();
+      loadInventory.and.resolveTo();
+      component["onVisibilityChange"]();
+      flushMicrotasks();
+      expect(loadInventory).toHaveBeenCalledTimes(3);
+      expect(component.inventorySourceError()).toBeNull();
+    }));
+
+    it("recupera resultados al escribir aunque el campo conserve el foco", fakeAsync(() => {
+      component.newItemSource.set("inventario");
+      component.showProductList.set(false);
+      component.onNewItemSearchChange("Prenda 199");
+      expect(component.showProductList()).toBeTrue();
+      tick(1000);
+    }));
+
+    it("prepara la imagen de la nota sin cargar el historial de movimientos", async () => {
+      await component["ensureSalesNoteImageSourcesReady"]();
+      expect(loadInventory).toHaveBeenCalledOnceWith({ includeMovements: false });
+    });
   });
 
   it("should create", () => {

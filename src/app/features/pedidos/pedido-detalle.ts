@@ -381,7 +381,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
   };
   private readonly onVisibilityChange = () => {
     if (document.visibilityState !== "visible") return;
-    void this.refreshAddItemSources({ force: true, onlyWhenModalOpen: true });
+    void this.refreshAddItemSources({ onlyWhenModalOpen: true });
   };
   private readonly onWindowFocus = () => {
     void this.refreshAddItemSources({ onlyWhenModalOpen: true });
@@ -5319,14 +5319,13 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     this.inventorySourceLoading.set(true);
     this.catalogSourceError.set(null);
     this.inventorySourceError.set(null);
-    let inventoryRefreshed = false;
+    this.lastAddItemSourcesRefreshAt = 0;
     this.addItemSourcesRefreshPromise = (async () => {
       const orderBusiness = this.orderBusinessId();
       const tasks: Promise<unknown>[] = [
         this.inventory
-          .loadFromFirestore()
+          .loadFromFirestore({ includeMovements: false })
           .then(() => {
-            inventoryRefreshed = true;
             this.inventoryLoaded.set(true);
             const selectedId = this.newItemInventoryId();
             if (selectedId) {
@@ -5346,8 +5345,9 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
         this.catalogRows.set([]);
         this.catalogLoaded.set(true);
       }
-      await Promise.allSettled(tasks);
-      if (inventoryRefreshed) this.lastAddItemSourcesRefreshAt = Date.now();
+      const results = await Promise.allSettled(tasks);
+      // La visibilidad y el foco pueden volver juntos. Solo reutilizar una carga completa.
+      if (results.every(result => result.status === "fulfilled")) this.lastAddItemSourcesRefreshAt = Date.now();
     })().finally(() => {
       this.inventorySourceLoading.set(false);
       this.addItemSourcesRefreshPromise = null;
@@ -5595,6 +5595,8 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
   }
 
   onNewItemSearchChange(value: string): void {
+    // Al cambiar de fuente, el campo puede conservar el foco sin emitir otro evento focus.
+    if (value.trim()) this.showProductList.set(true);
     this.newItemSearch.set(value);
     this.searchVisibleLimit.set(SEARCH_RESULTS_PAGE);
     if (this.catalogSearchTimer) clearTimeout(this.catalogSearchTimer);
@@ -5861,7 +5863,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     if (!this.inventoryLoaded() || this.inventory.items().length === 0) {
       tasks.push(
         this.inventory
-          .loadFromFirestore()
+          .loadFromFirestore({ includeMovements: false })
           .catch(() => undefined)
           .then(() => {
             this.inventoryLoaded.set(true);
