@@ -89,6 +89,29 @@ describe("CustomersService - disponibilidad separada de clientas y saldo a favor
     return next.promise;
   }
 
+  it("reutiliza solo resultados confirmados recientes y separa negocios, reintentos y expiración", async () => {
+    let now = 100000;
+    spyOn(Date, "now").and.callFake(() => now);
+    const read = () => service.loadCustomers({ reuseRecent: true });
+    const first = read();
+    customerQueries[0].resolve(result([ANA]));
+    await first;
+    await read();
+    expect(customerQueries.length).toBe(1);
+    now += 15001;
+    const expired = read();
+    customerQueries[1].resolve(result([ANA], true));
+    await expired;
+    const retry = read();
+    customerQueries[2].resolve(result([ANA]));
+    await retry;
+    available.set(["catalogo"]);
+    const other = read();
+    customerQueries[3].resolve(result([CATA]));
+    await other;
+    expect(customerQueries.length).toBe(4);
+  });
+
   it("A. publica las clientas al terminar su consulta aunque el ledger siga pendiente", async () => {
     let completed = false;
     const full = service.loadFromFirestore().then(() => (completed = true));

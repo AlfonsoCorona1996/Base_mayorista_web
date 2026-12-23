@@ -1,8 +1,10 @@
+import { exhaustMap, fromEvent, throttleTime } from 'rxjs';
+import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { Component, signal, ChangeDetectionStrategy, inject } from '@angular/core';
 import { NavigationCancel, NavigationEnd, NavigationError, Router, RouterOutlet } from '@angular/router';
-import { SwUpdate, VersionReadyEvent } from '@angular/service-worker';
+import { SwUpdate } from '@angular/service-worker';
 import { filter, take } from 'rxjs';
-import { firebaseSmokeTest } from "./core/firebase.smoketest";
+import { PerfMetricsService } from "./core/perf-metrics.service";
 import { initFirestoreConnectivityResume } from "./core/firestore-connectivity";
 import { bootedOnLightweightPublicPath } from "./core/public-landing";
 
@@ -20,9 +22,10 @@ export class App {
 
   constructor() {
     if (!bootedOnLightweightPublicPath()) {
-      firebaseSmokeTest();
       initFirestoreConnectivityResume();
     }
+    const perf = inject(PerfMetricsService);
+    const bootStart = perf.now();
     this.setupServiceWorkerUpdates();
     this.router.events
       .pipe(
@@ -30,37 +33,24 @@ export class App {
           event instanceof NavigationEnd || event instanceof NavigationCancel || event instanceof NavigationError),
         take(1),
       )
-      .subscribe(() => this.dismissBootSkeleton());
+      .subscribe(event => {
+        this.dismissBootSkeleton();
+        perf.record("boot_navigation_ms", bootStart, { result: event instanceof NavigationEnd ? "success" : "error" });
+      });
   }
   protected readonly title = signal('admin-web');
 
-  /**
-   * Aplica una nueva versión publicada del sitio sin interrumpir a alguien a
-   * media tarea: si la pestaña ya está oculta cuando llega la actualización
-   * (o la siguiente vez que se oculta), recarga ahí; nunca mientras está
-   * visible. Así se evita quedarse corriendo un bundle viejo por minutos u
-   * horas en una sesión de mobile que no se cierra, que es lo que deja rutas
-   * "colgadas" cargando para siempre tras un deploy.
-   */
+  /** Una actualización queda lista para la siguiente navegación de documento.
+   * Al cambiar a WhatsApp o a otra pestaña se conserva el formulario en curso. */
   private setupServiceWorkerUpdates(): void {
-    if (!this.swUpdate?.isEnabled) return;
-
-    let updateReady = false;
-
-    this.swUpdate.versionUpdates
-      .pipe(filter((event): event is VersionReadyEvent => event.type === 'VERSION_READY'))
-      .subscribe(() => {
-        updateReady = true;
-        if (document.visibilityState === 'hidden') document.location.reload();
-      });
-
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') {
-        if (updateReady) document.location.reload();
-        return;
-      }
-      this.swUpdate?.checkForUpdate().catch(() => undefined);
-    });
+    const updates = this.swUpdate;
+    if (!updates?.isEnabled || typeof document === "undefined") return;
+    fromEvent(document, "visibilitychange").pipe(
+      filter(() => document.visibilityState === "visible"),
+      throttleTime(60_000),
+      exhaustMap(() => updates.checkForUpdate().catch(() => false)),
+      takeUntilDestroyed(),
+    ).subscribe();
   }
 
   /** Retira la pantalla de arranque estática (ver index.html) una vez que la

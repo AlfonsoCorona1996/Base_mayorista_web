@@ -1,4 +1,4 @@
-import { Injectable, InjectionToken, computed, inject, signal } from "@angular/core";
+import { DestroyRef, effect, Injectable, InjectionToken, computed, inject, signal } from "@angular/core";
 import { FIRESTORE } from "./firebase.providers";
 import {
   arrayUnion,
@@ -108,15 +108,17 @@ export interface OrdersSnapshotSource {
     businessIds: BusinessId[],
     next: (event: OrdersSnapshotEvent) => void,
     error: (error: unknown) => void,
+    excludeClosed?: boolean,
   ): Unsubscribe;
 }
 
 export const ORDERS_SNAPSHOT_SOURCE = new InjectionToken<OrdersSnapshotSource>("ORDERS_SNAPSHOT_SOURCE", {
   providedIn: "root",
   factory: () => ({
-    listen: (businessIds, next, error) =>
+    listen: (businessIds, next, error, excludeClosed = false) =>
       onSnapshot(
-        query(collection(FIRESTORE, "orders"), where("business_id", "in", businessIds)),
+        query(collection(FIRESTORE, "orders"), where("business_id", "in", businessIds),
+          ...(excludeClosed ? [where("status", "!=", "closed")] : [])),
         // Sin metadata Firestore no avisa cuando un snapshot de caché queda
         // confirmado por el servidor sin cambios de datos.
         { includeMetadataChanges: true },
@@ -554,6 +556,24 @@ export class OrdersService {
   private unsubscribeOrders?: Unsubscribe;
   private firstSnapshotPromise: Promise<void> | null = null;
   private listenerSequence = 0;
+  private listeningKey: string | null = null;
+  private releaseFirst?: () => void;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.stopListening());
+    effect(() => {
+      const key = this.readKey();
+      if (this.listeningKey !== null && key !== this.listeningKey) this.stopListening();
+    });
+  }
+
+  private readKey(): string {
+    return this.businessScope.readSession?.() ?? this.businessScope.availableBusinessIds().join("|");
+  }
+
+  hasCurrentListener(): boolean {
+    return !!this.unsubscribeOrders && this.listeningKey === this.readKey();
+  }
 
   list = computed(() => {
     const active = this.businessScope.activeBusinessIds();
@@ -575,7 +595,9 @@ export class OrdersService {
    * usan en Promise.all). El fallo queda en `loadError` y `syncState === "error"`.
    */
   async loadFromFirestore(): Promise<void> {
-    if (this.unsubscribeOrders) return this.firstSnapshotPromise ?? undefined;
+    if (this.hasCurrentListener()) return this.firstSnapshotPromise ?? undefined;
+    if (this.listeningKey !== null && this.listeningKey !== this.readKey()) this.stopListening();
+    this.listeningKey = this.readKey();
 
     const listenerId = ++this.listenerSequence;
     const isCurrent = () => listenerId === this.listenerSequence;
@@ -597,6 +619,7 @@ export class OrdersService {
     const firstSnapshot = new Promise<void>((resolve) => {
       let hasSnapshot = false;
       let hasServerSnapshot = false;
+      this.releaseFirst = resolve;
       let failed = false;
 
       const unsubscribe = this.snapshotSource.listen(
@@ -616,6 +639,7 @@ export class OrdersService {
           this.loading.set(false);
           if (!hasSnapshot) {
             hasSnapshot = true;
+            this.releaseFirst = undefined;
             this.perf.record("orders_first_snapshot_ms", startedAt, {
               result: "success", load_id: loadId, source, docs: event.size,
             });
@@ -637,6 +661,7 @@ export class OrdersService {
           this.unsubscribeOrders?.();
           this.unsubscribeOrders = undefined;
           this.firstSnapshotPromise = null;
+          this.releaseFirst = undefined;
           console.error("[OrdersService] onSnapshot error:", error);
           this.loading.set(false);
           this.syncState.set("error");
@@ -709,12 +734,19 @@ export class OrdersService {
     });
   }
 
-  /** Detiene el listener activo (usar al destruir contextos de prueba). */
+  /** Descarta también los datos del ámbito anterior y libera a los consumidores en espera. */
   stopListening(): void {
     this.listenerSequence += 1;
     this.unsubscribeOrders?.();
     this.unsubscribeOrders = undefined;
     this.firstSnapshotPromise = null;
+    this.releaseFirst?.();
+    this.releaseFirst = undefined;
+    this.listeningKey = null;
+    this.rows.set([]);
+    this.syncState.set("idle");
+    this.loading.set(false);
+    this.loadError.set(null);
   }
 
   async createDraft(
@@ -1603,6 +1635,28 @@ export class OrdersService {
       reason,
       event_id: event.event_id,
     });
+  }
+
+  /** Completar una conciliación previa sin aprobar cobros nuevos desde una vista antigua. */
+  async closeReconciledOrder(orderId: string): Promise<void> {
+    const ref = doc(this.colRef, orderId);
+    const note = "Cierre de pedido ya conciliado tras confirmar entrega e inventario.";
+    const applied = await runTransaction(FIRESTORE, async tx => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) throw new Error("Pedido no encontrado.");
+      const raw = snap.data();
+      if (raw["status"] === "closed") return null;
+      const live = this.normalize(snap.id, raw);
+      // La normalización puede inferir conciliación para registros antiguos.
+      // Solo aceptar una conciliación explícita en el documento actual.
+      if (raw["settlement_status"] !== "reconciled" || raw["customer_payment_status"] !== "collected"
+          || !["pagado", "entregado"].includes(live.status)
+          || !canCloseBySettlement(live, live.customer_payment_status)) {
+        throw new Error("Revisa la entrega, el inventario, el saldo y la conciliación antes de cerrar.");
+      }
+      return this.stageSettlement(tx, ref, live, "reconciled", note);
+    });
+    if (applied) await this.afterSettlementCommitted(applied, note);
   }
 
   /**

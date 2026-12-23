@@ -1,3 +1,4 @@
+import { canCloseBySettlement, isTrulyClosed, isFullySettled } from "../../core/order-closure";
 import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, computed, effect, inject, signal, ChangeDetectionStrategy, DestroyRef } from "@angular/core";
 import { DatePipe, DecimalPipe, NgStyle, UpperCasePipe } from "@angular/common";
 import { HttpErrorResponse } from "@angular/common/http";
@@ -61,7 +62,7 @@ import { CustomerFollowupsService } from "../../core/customer-followups.service"
 import { ShipmentBusinessSummary, ShipmentItem, ShipmentsService } from "../../core/shipments.service";
 import { OperationalExpenseReport, OperationalExpenseReportsService } from "../../core/operational-expense-reports.service";
 import { PerfMetricsService, firebaseErrorCode } from "../../core/perf-metrics.service";
-import { hasDeliveryEvidence } from "../../core/order-closure";
+import { hasDeliveryEvidence, supplierReceiptBlocked } from "../../core/order-closure";
 import { deliveryInventoryOpen, planPackageDelivery } from "../../core/delivery-inventory";
 
 type SecondaryDependency =
@@ -320,7 +321,7 @@ const CATALOG_QUERY_SYNONYMS: Record<string, string[]> = {
     ImageZoomViewerComponent,
   ],
   templateUrl: "./pedido-detalle.html",
-  styleUrls: ["./pedido-detalle.css", "./pedido-detalle-fix03.css"],
+  styleUrls: ["./pedido-detalle.css", "./pedido-detalle-fix03.css", "./pedido-editor-viewport.css"],
 })
 export default class PedidoDetallePage implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
@@ -583,7 +584,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     if (keyboardSheetOpen) this.overlayViewport.open();
     else this.overlayViewport.close();
   });
-  private readonly overlayViewportVarsEffect = effect(() => {
+  private readonly overlayViewportVarsEffect = effect((onCleanup) => {
     const top = this.overlayViewport.top();
     const height = this.overlayViewport.height();
     if (typeof document === "undefined") return;
@@ -595,6 +596,22 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     }
     root.setProperty("--add-item-vv-top", `${top}px`);
     root.setProperty("--add-item-vv-height", `${height}px`);
+    // Safari puede enfocar el campo antes de terminar de desplazar el teclado.
+    const field = document.activeElement;
+    if (!(field instanceof HTMLElement) || !field.closest(".product-editor-backdrop .sheet-body")) return;
+    const frame = requestAnimationFrame(() => {
+      if (!field.isConnected || field !== document.activeElement) return;
+      const sheet = field.closest<HTMLElement>(".sheet-add-item-ios");
+      const body = field.closest<HTMLElement>(".sheet-body");
+      if (!sheet || !body) return;
+      const scroller = getComputedStyle(sheet).overflowY === "auto" ? sheet : body;
+      const area = scroller.getBoundingClientRect();
+      const rect = field.getBoundingClientRect();
+      if (rect.bottom > area.bottom - 6 || rect.top < area.top + 6) {
+        scroller.scrollTop += (rect.top + rect.bottom - area.top - area.bottom) / 2;
+      }
+    });
+    onCleanup(() => cancelAnimationFrame(frame));
   });
   /** Cualquier hoja, diálogo o visor abierto: la barra fija del pedido no compite con ellos. */
   readonly overlayOpen = computed(() =>
@@ -1085,7 +1102,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
         confirmedQty: this.confirmedQty(item),
         draftConfirmedQty: this.getCardDraftConfirmedQty(item),
         quickConfirming: !!quickMap[item.item_id],
-        showSupplierReceive: this.supplierOpsReady() && !isConfirmPhase && isConfirmed && this.isSupplierManagedItem(item) && !this.isSupplierItemReceived(currentOrder, item),
+        showSupplierReceive: !supplierReceiptBlocked(currentOrder) && this.supplierOpsReady() && !isConfirmPhase && isConfirmed && this.isSupplierManagedItem(item) && !this.isSupplierItemReceived(currentOrder, item),
         itemActionLoading: !!loadingMap[item.item_id],
         returnedQty: returnedItemQty(item),
         netQty: netItemQty(item),
@@ -1368,7 +1385,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
    * desde otra pantalla no se repite) y cada fallo queda visible en `dependencyErrors`.
    */
   private async loadSecondaryData(orderId: string, options: { force?: boolean } = {}): Promise<void> {
-    const scopeKey = this.businessScope.availableBusinessIds().join("|");
+    const scopeKey = this.businessScope.readSession?.() ?? this.businessScope.availableBusinessIds().join("|");
     let secondaryLoadedAt = secondaryLoadedAtByApp.get(this.orders);
     if (!secondaryLoadedAt) {
       secondaryLoadedAt = new Map<string, number>();
@@ -1395,9 +1412,9 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     };
     await Promise.all([
       // Solo clientas: el historial de saldo a favor no se usa aquí.
-      run("customers", () => this.customers.loadCustomers(), this.customers.customers().length > 0),
+      run("customers", () => this.customers.loadCustomers({ reuseRecent: !options.force, force: options.force }), false),
       run("suppliers", () => this.suppliers.loadFromFirestore(), true),
-      run("routes", () => this.rutas.loadFromFirestore(), true),
+      run("routes", () => this.rutas.loadFromFirestore({ reuseRecent: !options.force, force: options.force }), false),
       run("localities", () => this.localities.loadFromFirestore(), true),
       // Sin movimientos: el detalle solo necesita existencias.
       run("inventory", async () => {
@@ -1778,7 +1795,47 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
    * como "Entregado" (el cobro tiene su propio indicador). Si no hay evidencia de entrega
    * —p. ej. pedidos históricos marcados pagados sin registrar la entrega— se dice así.
    */
+  readonly closureNotice = computed(() => {
+    const order = this.order();
+    if (!order) return null;
+    if (isTrulyClosed(order)) return { closed: true, label: "Pedido cerrado" };
+    if (order.status === "closed") return { closed: false, label: "Revisar cierre y saldo" };
+    if (["cancelado", "devuelto", "entregado_parcial"].includes(order.status)) return null;
+    if (!hasDeliveryEvidence(order) && order.delivery_status !== "delivered") return null;
+    const pending: string[] = [];
+    if (!order.delivered_at || order.delivery_status !== "delivered") pending.push("confirmar entrega");
+    const balance = calculateOrderFinancials(order).balanceDue;
+    if (balance > 0) pending.push(this.canViewFinancialSummary(order)
+      ? "cobrar " + balance.toLocaleString("es-MX", { style: "currency", currency: "MXN" })
+      : "completar cobro");
+    else if (order.customer_payment_status !== "collected") pending.push("verificar pago");
+    if (deliveryInventoryOpen(order)) pending.push("sincronizar inventario");
+    if (order.settlement_status !== "reconciled") pending.push("conciliar");
+    return { closed: false, label: pending.length ? "Para cerrar, falta " + pending.join(" · ") : "Pendiente de cierre" };
+  });
+
+  canCompleteClosure(order: Order): boolean {
+    return ["pagado", "entregado"].includes(order.status)
+      && order.settlement_status === "reconciled"
+      && this.authz.canCap("cap.settlement.reconcile")
+      && canCloseBySettlement(order, order.customer_payment_status);
+  }
+
+  async completeClosure(order: Order): Promise<void> {
+    if (this.collectionDecisionSaving() || !this.canCompleteClosure(order)) return;
+    this.collectionDecisionSaving.set(true);
+    try {
+      await this.orders.closeReconciledOrder(order.order_id);
+      this.showActionToast("Pedido cerrado.");
+    } catch (error: any) {
+      this.error.set(error?.message || "No se pudo cerrar el pedido.");
+    } finally {
+      this.collectionDecisionSaving.set(false);
+    }
+  }
+
   stageLabel(order: Order): string {
+    if (order.status === "closed" && !isTrulyClosed(order)) return "Cierre por verificar";
     if (["pagado", "pagado_parcial", "pago_pendiente"].includes(order.status)) {
       return hasDeliveryEvidence(order) || order.delivery_status === "delivered" ? "Entregado" : "Entrega sin registrar";
     }
@@ -2995,7 +3052,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
 
   pendingSupplierReceptionItems(order: Order): OrderItem[] {
     // Sin las líneas de proveedor cargadas no se sabe qué falta recibir.
-    if (!this.supplierOpsReady()) return [];
+    if (supplierReceiptBlocked(order) || !this.supplierOpsReady()) return [];
     return (order.items || []).filter(
       (item) =>
         this.isConfirmedConfirmation(item)
@@ -3005,7 +3062,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
   }
 
   productBulkActionType(order: Order | null): "mark_available" | "mark_received" | null {
-    if (!order || this.isOrderClosed(order)) return null;
+    if (!order || supplierReceiptBlocked(order)) return null;
     if (this.productBulkActionSaving()) return "mark_received";
     if (this.isConfirmItemsPhase(order)) return "mark_available";
     if (order.status === "empaque") return null;
@@ -3088,7 +3145,8 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
 
       if (successful.length > 0) {
         const successfulIds = new Set(successful.map((result) => result.item.item_id));
-        const liveOrder = this.orders.getById(order.order_id) || order;
+        const liveOrder = this.orders.getById(order.order_id);
+        if (!liveOrder || supplierReceiptBlocked(liveOrder)) throw new Error("El pedido cambió durante la recepción. Revisa su estado.");
         const nextItems = (liveOrder.items || []).map((item) => successfulIds.has(item.item_id)
           ? { ...item, state: "recibido_qa" as const }
           : item);
@@ -3694,7 +3752,14 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
   }
 
   async receiveItem(order: Order, item: OrderItem, options: { silentToast?: boolean } = {}) {
-    if (this.isItemActionLoading(item)) return;
+    const live = this.orders.getById(order.order_id);
+    if (!live || supplierReceiptBlocked(order) || supplierReceiptBlocked(live)) return;
+    const current = live.items.find(row => row.item_id === item.item_id);
+    if (!current || this.isItemActionLoading(current)) return;
+    if (this.isSupplierManagedItem(current) && (!this.supplierOpsReady() || !this.isConfirmedConfirmation(current)
+      || this.isSupplierItemReceived(live, current))) return;
+    order = live;
+    item = current;
     this.setItemActionLoading(item, true);
     try {
       if (this.isSupplierManagedItem(item)) {
@@ -3825,6 +3890,8 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     try {
       await this.supplierOperations.upsertFromConfirmedOrder(order, this.customerName(order));
       await this.supplierOperations.updateStatus(opId, "recibido");
+      const latest = this.orders.getById(order.order_id);
+      if (!latest || supplierReceiptBlocked(latest)) return;
       await this.orders.updateItemState(order.order_id, item.item_id, "recibido_qa");
       await this.orders.syncDerivedStatus(order.order_id);
       await this.orders.logEvent(order.order_id, "ITEM_RECEIVED_QA", `Recibido desde proveedor: ${item.title}`, {
@@ -6860,8 +6927,8 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
 
   // ── Cierre de pedido ─────────────────────────────────────────────────────
 
-  canCloseOrder(order: Order | null): boolean {
-    if (!order) return false;
+  canRegisterPayment(order: Order | null): boolean {
+    if (!order || isFullySettled(order)) return false;
     // Disponible desde que se tiene algo empacado hasta estados de pago pendiente.
     // Excluimos borrador/confirmando (aún no hay productos listos) y terminales (pagado/cancelado).
     const TERMINAL = new Set(["pagado", "cancelado", "devuelto", "closed"]);
