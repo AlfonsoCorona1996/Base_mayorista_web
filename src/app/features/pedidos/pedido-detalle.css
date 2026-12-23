@@ -8878,3 +8878,15 @@ code {
   border-top: 1px solid var(--border);
   background: #ffffff;
 }
+
+.closure-notice {
+  margin: var(--ui-space-8, 8px) 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #854d0e;
+  overflow-wrap: anywhere;
+}
+
+.closure-notice--closed {
+  color: #166534;
+}

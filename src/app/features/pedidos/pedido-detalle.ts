@@ -1,3 +1,4 @@
+import { isTrulyClosed, isFullySettled } from "../../core/order-closure";
 import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, computed, effect, inject, signal, ChangeDetectionStrategy, DestroyRef } from "@angular/core";
 import { DatePipe, DecimalPipe, NgStyle, UpperCasePipe } from "@angular/common";
 import { HttpErrorResponse } from "@angular/common/http";
@@ -1778,7 +1779,27 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
    * como "Entregado" (el cobro tiene su propio indicador). Si no hay evidencia de entrega
    * —p. ej. pedidos históricos marcados pagados sin registrar la entrega— se dice así.
    */
+  readonly closureNotice = computed(() => {
+    const order = this.order();
+    if (!order) return null;
+    if (isTrulyClosed(order)) return { closed: true, label: "Pedido cerrado" };
+    if (order.status === "closed") return { closed: false, label: "Revisar cierre y saldo" };
+    if (["cancelado", "devuelto", "entregado_parcial"].includes(order.status)) return null;
+    if (!hasDeliveryEvidence(order) && order.delivery_status !== "delivered") return null;
+    const pending: string[] = [];
+    if (!order.delivered_at || order.delivery_status !== "delivered") pending.push("confirmar entrega");
+    const balance = calculateOrderFinancials(order).balanceDue;
+    if (balance > 0) pending.push(this.canViewFinancialSummary(order)
+      ? "cobrar " + balance.toLocaleString("es-MX", { style: "currency", currency: "MXN" })
+      : "completar cobro");
+    else if (order.customer_payment_status !== "collected") pending.push("verificar pago");
+    if (deliveryInventoryOpen(order)) pending.push("sincronizar inventario");
+    if (order.settlement_status !== "reconciled") pending.push("conciliar");
+    return { closed: false, label: pending.length ? "Para cerrar, falta " + pending.join(" · ") : "Pendiente de cierre" };
+  });
+
   stageLabel(order: Order): string {
+    if (order.status === "closed" && !isTrulyClosed(order)) return "Cierre por verificar";
     if (["pagado", "pagado_parcial", "pago_pendiente"].includes(order.status)) {
       return hasDeliveryEvidence(order) || order.delivery_status === "delivered" ? "Entregado" : "Entrega sin registrar";
     }
@@ -6860,8 +6881,8 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
 
   // ── Cierre de pedido ─────────────────────────────────────────────────────
 
-  canCloseOrder(order: Order | null): boolean {
-    if (!order) return false;
+  canRegisterPayment(order: Order | null): boolean {
+    if (!order || isFullySettled(order)) return false;
     // Disponible desde que se tiene algo empacado hasta estados de pago pendiente.
     // Excluimos borrador/confirmando (aún no hay productos listos) y terminales (pagado/cancelado).
     const TERMINAL = new Set(["pagado", "cancelado", "devuelto", "closed"]);
