@@ -1605,6 +1605,28 @@ export class OrdersService {
     });
   }
 
+  /** Completar una conciliación previa sin aprobar cobros nuevos desde una vista antigua. */
+  async closeReconciledOrder(orderId: string): Promise<void> {
+    const ref = doc(this.colRef, orderId);
+    const note = "Cierre de pedido ya conciliado tras confirmar entrega e inventario.";
+    const applied = await runTransaction(FIRESTORE, async tx => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) throw new Error("Pedido no encontrado.");
+      const raw = snap.data();
+      if (raw["status"] === "closed") return null;
+      const live = this.normalize(snap.id, raw);
+      // La normalización puede inferir conciliación para registros antiguos.
+      // Solo aceptar una conciliación explícita en el documento actual.
+      if (raw["settlement_status"] !== "reconciled" || raw["customer_payment_status"] !== "collected"
+          || !["pagado", "entregado"].includes(live.status)
+          || !canCloseBySettlement(live, live.customer_payment_status)) {
+        throw new Error("Revisa la entrega, el inventario, el saldo y la conciliación antes de cerrar.");
+      }
+      return this.stageSettlement(tx, ref, live, "reconciled", note);
+    });
+    if (applied) await this.afterSettlementCommitted(applied, note);
+  }
+
   /**
    * Cambia la conciliación del pedido. El cambio y su evento obligatorio (`order_settlement_events`)
    * se confirman en UNA transacción sobre el pedido vivo (FIX 00): antes eran dos escrituras y,

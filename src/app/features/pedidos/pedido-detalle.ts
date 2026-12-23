@@ -1,4 +1,4 @@
-import { isTrulyClosed, isFullySettled } from "../../core/order-closure";
+import { canCloseBySettlement, isTrulyClosed, isFullySettled } from "../../core/order-closure";
 import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, computed, effect, inject, signal, ChangeDetectionStrategy, DestroyRef } from "@angular/core";
 import { DatePipe, DecimalPipe, NgStyle, UpperCasePipe } from "@angular/common";
 import { HttpErrorResponse } from "@angular/common/http";
@@ -1797,6 +1797,26 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     if (order.settlement_status !== "reconciled") pending.push("conciliar");
     return { closed: false, label: pending.length ? "Para cerrar, falta " + pending.join(" · ") : "Pendiente de cierre" };
   });
+
+  canCompleteClosure(order: Order): boolean {
+    return ["pagado", "entregado"].includes(order.status)
+      && order.settlement_status === "reconciled"
+      && this.authz.canCap("cap.settlement.reconcile")
+      && canCloseBySettlement(order, order.customer_payment_status);
+  }
+
+  async completeClosure(order: Order): Promise<void> {
+    if (this.collectionDecisionSaving() || !this.canCompleteClosure(order)) return;
+    this.collectionDecisionSaving.set(true);
+    try {
+      await this.orders.closeReconciledOrder(order.order_id);
+      this.showActionToast("Pedido cerrado.");
+    } catch (error: any) {
+      this.error.set(error?.message || "No se pudo cerrar el pedido.");
+    } finally {
+      this.collectionDecisionSaving.set(false);
+    }
+  }
 
   stageLabel(order: Order): string {
     if (order.status === "closed" && !isTrulyClosed(order)) return "Cierre por verificar";
