@@ -86,3 +86,14 @@ export function canCloseBySettlement(order: ClosureOrderLike, paymentStatus: str
     && isFullySettled(order)
     && !deliveryInventoryOpen(order);
 }
+
+/** Al entregar se eliminan las líneas de proveedor. Su ausencia ya no indica un faltante. */
+export function supplierReceiptBlocked(order: {
+  status?: string | null;
+  delivery_status?: string | null;
+  delivered_at?: unknown;
+  closed_at?: unknown;
+}): boolean {
+  return !!order.closed_at || order.delivery_status === "delivered"
+    || isAtOrAfterDelivery(order) || order.status === "cancelado" || order.status === "devuelto";
+}
