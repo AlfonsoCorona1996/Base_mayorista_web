@@ -10,6 +10,8 @@ import { RouteRunsService } from "../../services/route-runs.service";
 import { AuthzService } from "../../core/authz.service";
 import { UserAdminApiService } from "../../services/user-admin-api.service";
 
+import { dashboardOrdersProviders } from "./dashboard-orders";
+
 interface AlertGroup {
   category: string;
   label: string;
@@ -73,6 +75,7 @@ interface MarketInsightsSnapshot {
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
   selector: "app-dashboard",
+  providers: [...dashboardOrdersProviders, SmartAlertsService],
   imports: [RouterLink, CurrencyPipe, DatePipe, NgClass],
   templateUrl: "./dashboard.html",
   styleUrl: "./dashboard.css",

@@ -1368,7 +1368,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
    * desde otra pantalla no se repite) y cada fallo queda visible en `dependencyErrors`.
    */
   private async loadSecondaryData(orderId: string, options: { force?: boolean } = {}): Promise<void> {
-    const scopeKey = this.businessScope.availableBusinessIds().join("|");
+    const scopeKey = this.businessScope.readSession?.() ?? this.businessScope.availableBusinessIds().join("|");
     let secondaryLoadedAt = secondaryLoadedAtByApp.get(this.orders);
     if (!secondaryLoadedAt) {
       secondaryLoadedAt = new Map<string, number>();
@@ -1395,9 +1395,9 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     };
     await Promise.all([
       // Solo clientas: el historial de saldo a favor no se usa aquí.
-      run("customers", () => this.customers.loadCustomers(), this.customers.customers().length > 0),
+      run("customers", () => this.customers.loadCustomers({ reuseRecent: !options.force, force: options.force }), false),
       run("suppliers", () => this.suppliers.loadFromFirestore(), true),
-      run("routes", () => this.rutas.loadFromFirestore(), true),
+      run("routes", () => this.rutas.loadFromFirestore({ reuseRecent: !options.force, force: options.force }), false),
       run("localities", () => this.localities.loadFromFirestore(), true),
       // Sin movimientos: el detalle solo necesita existencias.
       run("inventory", async () => {
