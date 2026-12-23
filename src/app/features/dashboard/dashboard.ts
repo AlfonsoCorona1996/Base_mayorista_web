@@ -1,3 +1,4 @@
+import { PerfMetricsService } from "../../core/perf-metrics.service";
 import { Component, ChangeDetectionStrategy, inject, OnInit, signal } from "@angular/core";
 import { RouterLink, Router } from "@angular/router";
 import { CurrencyPipe, DatePipe, NgClass } from "@angular/common";
@@ -92,6 +93,7 @@ export default class DashboardPage implements OnInit {
   readonly criticalCount = this.alertsSvc.criticalCount;
   readonly schedulingRouteId = signal<string | null>(null);
   readonly actionError = signal<string | null>(null);
+  private readonly perf = inject(PerfMetricsService);
   readonly loading = signal(true);
   readonly skeletonKpiCards = [0, 1, 2, 3, 4];
   readonly skeletonAlertColumns = [0, 1];
@@ -115,6 +117,7 @@ export default class DashboardPage implements OnInit {
   };
 
   async ngOnInit(): Promise<void> {
+    const started = this.perf.now();
     this.loading.set(true);
     try {
       await Promise.all([
@@ -122,7 +125,13 @@ export default class DashboardPage implements OnInit {
         this.customersSvc.loadFromFirestore(),
         this.routesSvc.loadFromFirestore(),
       ]);
-      await this.loadMarketInsightsLatest();
+      this.perf.record("dashboard_data_ms", started, { result: "success" });
+      // El análisis comercial tiene sus propios estados de carga y error.
+      void this.loadMarketInsightsLatest();
+    } catch (error) {
+      this.perf.record("dashboard_data_ms", started, { result: "error" });
+      this.marketInsightsLoading.set(false);
+      throw error;
     } finally {
       this.loading.set(false);
     }

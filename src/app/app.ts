@@ -2,7 +2,7 @@ import { Component, signal, ChangeDetectionStrategy, inject } from '@angular/cor
 import { NavigationCancel, NavigationEnd, NavigationError, Router, RouterOutlet } from '@angular/router';
 import { SwUpdate, VersionReadyEvent } from '@angular/service-worker';
 import { filter, take } from 'rxjs';
-import { firebaseSmokeTest } from "./core/firebase.smoketest";
+import { PerfMetricsService } from "./core/perf-metrics.service";
 import { initFirestoreConnectivityResume } from "./core/firestore-connectivity";
 import { bootedOnLightweightPublicPath } from "./core/public-landing";
 
@@ -20,9 +20,10 @@ export class App {
 
   constructor() {
     if (!bootedOnLightweightPublicPath()) {
-      firebaseSmokeTest();
       initFirestoreConnectivityResume();
     }
+    const perf = inject(PerfMetricsService);
+    const bootStart = perf.now();
     this.setupServiceWorkerUpdates();
     this.router.events
       .pipe(
@@ -30,7 +31,10 @@ export class App {
           event instanceof NavigationEnd || event instanceof NavigationCancel || event instanceof NavigationError),
         take(1),
       )
-      .subscribe(() => this.dismissBootSkeleton());
+      .subscribe(event => {
+        this.dismissBootSkeleton();
+        perf.record("boot_navigation_ms", bootStart, { result: event instanceof NavigationEnd ? "success" : "error" });
+      });
   }
   protected readonly title = signal('admin-web');
 
