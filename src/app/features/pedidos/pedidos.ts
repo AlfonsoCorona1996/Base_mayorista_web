@@ -1,4 +1,5 @@
 ﻿import { AfterViewInit, Component, ElementRef, OnDestroy, OnInit, QueryList, ViewChildren, computed, inject, signal, effect, ChangeDetectionStrategy, DestroyRef, HostListener, afterEveryRender, untracked, viewChild } from "@angular/core";
+import { scheduleDetailWarmup } from "./detail-warmup";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { CurrencyPipe, DatePipe, NgClass } from "@angular/common";
 import { FormsModule } from "@angular/forms";
@@ -2090,6 +2091,7 @@ export default class PedidosPage implements OnInit, AfterViewInit, OnDestroy {
     return [...new Set(value.filter((item): item is string => typeof item === "string"))];
   }
 
+  private cancelDetailWarmup?: () => void;
   async ngOnInit() {
     const pageStartedAt = this.perf.now();
     this.restoreUiStateSnapshot();
@@ -2106,6 +2108,7 @@ export default class PedidosPage implements OnInit, AfterViewInit, OnDestroy {
       // Si ya se salió de la pantalla no se abre un listener nuevo sin dueño.
       if (this.destroyed) return;
       this.shipments.watch();
+      this.cancelDetailWarmup = scheduleDetailWarmup();
     } catch (error: any) {
       this.error.set(error?.message || "No se pudieron cargar pedidos");
     }
@@ -2203,6 +2206,7 @@ export default class PedidosPage implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.cancelDetailWarmup?.();
     this.destroyed = true;
     if (this.columnsFrame) cancelAnimationFrame(this.columnsFrame);
     this.pillsResizeObserver?.disconnect();
