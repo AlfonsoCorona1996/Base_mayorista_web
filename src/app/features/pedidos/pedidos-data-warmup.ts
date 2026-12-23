@@ -14,6 +14,6 @@ import { RoutesService } from "../../core/routes.service";
  */
 export function startPedidosDataWarmup(injector: Injector): void {
   void injector.get(OrdersService).loadFromFirestore();
-  injector.get(CustomersService).loadCustomers().catch(() => undefined);
-  injector.get(RoutesService).loadFromFirestore().catch(() => undefined);
+  injector.get(CustomersService).loadCustomers({ reuseRecent: true }).catch(() => undefined);
+  injector.get(RoutesService).loadFromFirestore({ reuseRecent: true }).catch(() => undefined);
 }

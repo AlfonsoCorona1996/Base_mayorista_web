@@ -2099,7 +2099,7 @@ export default class PedidosPage implements OnInit, AfterViewInit, OnDestroy {
         // Pedidos solo necesita clientas básicas: el historial de saldo a favor no
         // participa en nombres, buscador ni ruta, así que no se espera aquí.
         this.loadCustomersForSearch(pageStartedAt),
-        this.routes.loadFromFirestore().catch(() => null),
+        this.routes.loadFromFirestore({ reuseRecent: true }).catch(() => null),
         // Pedidos no lee la lista de seguimientos: solo crea o completa recordatorios
         // de cobro, que hacen sus propias lecturas. Clientas y la ficha la cargan al entrar.
       ]);
@@ -2142,7 +2142,7 @@ export default class PedidosPage implements OnInit, AfterViewInit, OnDestroy {
       });
     }
     try {
-      await this.customers.loadCustomers();
+      await this.customers.loadCustomers({ reuseRecent: true });
       if (!hadData) {
         this.perf.record("customer_search_ready_ms", pageStartedAt, {
           result: "success",
