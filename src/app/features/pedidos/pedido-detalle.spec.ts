@@ -1354,6 +1354,11 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
       order.items[0].price_clienta = 100;
       order.totals = { ...order.totals, paid_amount: 100 };
       expect(component.closureNotice()?.label).toContain("conciliar");
+      expect(component.canCompleteClosure(order)).toBeFalse();
+      order.settlement_status = "reconciled";
+      expect(component.canCompleteClosure(order)).toBeTrue();
+      order.delivery_status = "pending";
+      expect(component.canCompleteClosure(order)).toBeFalse();
       expect(component.canRegisterPayment(order)).toBeFalse();
     });
 
