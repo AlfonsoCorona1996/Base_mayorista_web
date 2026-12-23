@@ -2399,7 +2399,7 @@
   }
 
   @if (addItemModalOpen()) {
-    <div class="sheet-backdrop sheet-backdrop--add-item" (click)="closeAddItemModal()">
+    <div class="sheet-backdrop sheet-backdrop--add-item product-editor-backdrop" (click)="closeAddItemModal()">
       <div
         class="sheet full sheet-add-item-ios"
         [class.sheet-add-item-ios--searching]="!canSubmitNewItem()"
