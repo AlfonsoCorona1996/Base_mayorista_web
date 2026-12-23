@@ -8250,12 +8250,6 @@ code {
     padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
   }
 
-  .product-editor-backdrop:has(input:focus, textarea:focus, [contenteditable]:focus) {
-    padding-top: max(env(safe-area-inset-top, 0px), var(--add-item-vv-top, 0px));
-    padding-bottom: max(env(safe-area-inset-bottom, 0px),
-      calc(100dvh - var(--add-item-vv-height, 100dvh) - var(--add-item-vv-top, 0px)));
-  }
-
   .product-editor-backdrop .sheet.full.sheet-add-item-ios {
     width: 100%;
     max-height: 100%;

@@ -424,7 +424,7 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
       expect(root.querySelector(".manual-below-cost-authorize")).toBeTruthy();
 
       const css = Array.from(document.styleSheets).flatMap(sheet => Array.from(sheet.cssRules, rule => rule.cssText)).join("\n");
-      for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024], [440, 956], [390, 844], [360, 800]]) {
+      for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024], [440, 956], [390, 844], [360, 800], [320, 568], [844, 390]]) {
         const frame = document.createElement("iframe");
         frame.style.width = `${width}px`;
         frame.style.height = `${height}px`;
@@ -453,17 +453,24 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
           expect(message.clientHeight).withContext(label).toBeGreaterThan(0);
           const actions = doc.querySelector<HTMLElement>(".sheet-add-item-ios .sheet-footer")!;
           expect(message.getBoundingClientRect().bottom).withContext(label).toBeLessThanOrEqual(actions.getBoundingClientRect().top);
-          if (width <= 640) {
+          if (width <= 1024) {
             const backdrop = doc.querySelector<HTMLElement>(".product-editor-backdrop")!;
-            doc.documentElement.style.setProperty("--add-item-vv-height", "420px");
+            const visible = height < 450 ? 190 : 420;
+            doc.documentElement.style.setProperty("--add-item-vv-height", visible + "px");
             doc.documentElement.style.setProperty("--add-item-vv-top", "30px");
             const field = dialog.querySelector<HTMLInputElement>("input:not([disabled]):not([type=hidden]):not([type=radio])")!;
             field.focus();
-            expect(actions.getBoundingClientRect().bottom).withContext(label).toBeLessThanOrEqual(451);
+            expect(dialog.getBoundingClientRect().top).withContext(label).toBeGreaterThanOrEqual(29);
+            expect(dialog.getBoundingClientRect().bottom).withContext(label).toBeLessThanOrEqual(visible + 31);
+            if (visible === 190) dialog.scrollTop = dialog.scrollHeight;
+            expect(actions.getBoundingClientRect().bottom).withContext(label).toBeLessThanOrEqual(visible + 31);
             expect(backdrop.getBoundingClientRect().height).withContext(label).toBeCloseTo(height, 0);
             field.blur();
+            dialog.scrollTop = 0;
             body.scrollTop = body.scrollHeight;
-            expect(dialog.getBoundingClientRect().height).withContext(label).toBeCloseTo(height, 0);
+            if (width <= 640 || height < 450) {
+              expect(dialog.getBoundingClientRect().height).withContext(label).toBeCloseTo(height, 0);
+            }
             expect(dialog.scrollWidth).withContext(label).toBeLessThanOrEqual(dialog.clientWidth);
           }
           const save = actions.querySelector<HTMLButtonElement>(".primary")!;

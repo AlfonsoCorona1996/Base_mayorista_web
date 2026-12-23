@@ -320,7 +320,7 @@ const CATALOG_QUERY_SYNONYMS: Record<string, string[]> = {
     ImageZoomViewerComponent,
   ],
   templateUrl: "./pedido-detalle.html",
-  styleUrls: ["./pedido-detalle.css", "./pedido-detalle-fix03.css"],
+  styleUrls: ["./pedido-detalle.css", "./pedido-detalle-fix03.css", "./pedido-editor-viewport.css"],
 })
 export default class PedidoDetallePage implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
@@ -583,7 +583,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     if (keyboardSheetOpen) this.overlayViewport.open();
     else this.overlayViewport.close();
   });
-  private readonly overlayViewportVarsEffect = effect(() => {
+  private readonly overlayViewportVarsEffect = effect((onCleanup) => {
     const top = this.overlayViewport.top();
     const height = this.overlayViewport.height();
     if (typeof document === "undefined") return;
@@ -595,6 +595,22 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     }
     root.setProperty("--add-item-vv-top", `${top}px`);
     root.setProperty("--add-item-vv-height", `${height}px`);
+    // Safari puede enfocar el campo antes de terminar de desplazar el teclado.
+    const field = document.activeElement;
+    if (!(field instanceof HTMLElement) || !field.closest(".product-editor-backdrop .sheet-body")) return;
+    const frame = requestAnimationFrame(() => {
+      if (!field.isConnected || field !== document.activeElement) return;
+      const sheet = field.closest<HTMLElement>(".sheet-add-item-ios");
+      const body = field.closest<HTMLElement>(".sheet-body");
+      if (!sheet || !body) return;
+      const scroller = getComputedStyle(sheet).overflowY === "auto" ? sheet : body;
+      const area = scroller.getBoundingClientRect();
+      const rect = field.getBoundingClientRect();
+      if (rect.bottom > area.bottom - 6 || rect.top < area.top + 6) {
+        scroller.scrollTop += (rect.top + rect.bottom - area.top - area.bottom) / 2;
+      }
+    });
+    onCleanup(() => cancelAnimationFrame(frame));
   });
   /** Cualquier hoja, diálogo o visor abierto: la barra fija del pedido no compite con ellos. */
   readonly overlayOpen = computed(() =>

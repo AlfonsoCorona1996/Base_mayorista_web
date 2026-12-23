@@ -1,0 +1,97 @@
+/* FIX 11. El teclado puede reducir el área visible sin cambiar el ancho de la página. */
+.sheet-backdrop.product-editor-backdrop {
+  container: editor / size;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  padding-inline: max(env(safe-area-inset-left, 0px), 0px) max(env(safe-area-inset-right, 0px), 0px);
+}
+
+.product-editor-backdrop:has(input:focus, textarea:focus, [contenteditable]:focus) {
+  padding-top: max(env(safe-area-inset-top, 0px), var(--add-item-vv-top, 0px));
+  padding-bottom: max(env(safe-area-inset-bottom, 0px),
+    calc(100dvh - var(--add-item-vv-height, 100dvh) - var(--add-item-vv-top, 0px)));
+}
+
+.product-editor-backdrop .sheet.full.sheet-add-item-ios {
+  max-height: 100%;
+  gap: 0;
+}
+
+.sheet-add-item-ios .sheet-header,
+.sheet-add-item-ios .sheet-footer {
+  flex: none;
+}
+
+.sheet-add-item-ios .sheet-body {
+  scroll-padding-block: 12px;
+}
+
+.sheet-add-item-ios .source-toggle label {
+  min-width: 0;
+  padding-inline: 4px;
+}
+
+@media (max-width: 374px) {
+  .sheet-add-item-ios .source-toggle label .material-symbols-rounded {
+    display: none;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .sheet-backdrop.product-editor-backdrop {
+    padding-block: env(safe-area-inset-top, 0px) env(safe-area-inset-bottom, 0px);
+  }
+  .product-editor-backdrop .sheet.full.sheet-add-item-ios {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+  }
+}
+
+@container editor (max-height: 440px) {
+  .sheet.full.sheet-add-item-ios .sheet-header,
+  .sheet.full.sheet-add-item-ios .sheet-footer {
+    padding: 4px 10px;
+  }
+  .sheet-add-item-ios .sheet-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .sheet-add-item-ios .add-item-kicker,
+  .sheet-add-item-ios .sheet-handle,
+  .sheet.full.sheet-add-item-ios.sheet-add-item-ios--searching .sheet-footer {
+    display: none;
+  }
+  .sheet-add-item-ios .sheet-body {
+    padding-block: 8px;
+  }
+  .product-editor-backdrop .sheet.full.sheet-add-item-ios .sheet-footer:not(:has(.add-item-primary-wrap > span)) {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 8px;
+  }
+  .sheet.full.sheet-add-item-ios .sheet-footer .btn {
+    min-height: 44px;
+    min-width: 0;
+    width: 100%;
+  }
+  .sheet-add-item-ios .add-item-primary-wrap {
+    margin: 0;
+    width: 100%;
+  }
+}
+
+@container editor (max-height: 260px) {
+  /* Con muy poco espacio el pie se alcanza desplazando la hoja completa. */
+  .product-editor-backdrop .sheet.full.sheet-add-item-ios {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 8px;
+  }
+  .sheet.full.sheet-add-item-ios .sheet-body {
+    flex: none;
+    overflow: visible;
+  }
+}
