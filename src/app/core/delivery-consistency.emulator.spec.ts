@@ -209,6 +209,24 @@ describe("FIX 03B-1.1 — consistencia de entrega e inventario con reglas reales
   }
 
   // ------------------------------------------------------------------ 3.1
+  it("dos sesiones de administración cierran una sola vez el pedido entregado, cobrado y conciliado", async () => {
+    const orderId = next("CIERRE");
+    await seedOrder(orderId, {
+      items: [item("l-1", { quantity: 2, confirmed_qty: 2 })],
+      status: "entregado", delivery_status: "delivered", delivered_at: new Date().toISOString(),
+      inventory_sync: { status: "synced" }, customer_payment_status: "collected",
+      settlement_status: "reconciled", totals: { total_amount: 600, paid_amount: 600, balance_due: 0 },
+    });
+    await as("admin");
+    const other = newOrdersSession();
+    await Promise.all([loadInto(orders, orderId), loadInto(other, orderId)]);
+    await Promise.all([orders.closeReconciledOrder(orderId), other.closeReconciledOrder(orderId)]);
+    const saved = await ownerGet(`orders/${orderId}`);
+    expect(saved?.["status"]).toBe("closed");
+    expect(saved?.["closed_at"]).toBeTruthy();
+    expect((await ownerQuery("order_settlement_events", { order_id: orderId })).length).toBe(1);
+  });
+
   it("3.1 fallo tras guardar la entrega: estado duradero, varios fallos, otro dispositivo, cierre bloqueado y reintento verificado", async () => {
     const { orderId, otherOrder, invId } = await reservedOrder({
       customer_payment_status: "collected", totals: { total_amount: 600, paid_amount: 600, balance_due: 0 },
@@ -245,6 +263,8 @@ describe("FIX 03B-1.1 — consistencia de entrega e inventario con reglas reales
     await loadInto(adminSession, orderId);
     await adminSession.markSettlement(orderId, "reconciled", "Prueba cierre bloqueado");
     expect((await ownerGet(`orders/${orderId}`))?.["status"]).withContext("no se cierra con inventario pendiente").not.toBe("closed");
+
+    await expectAsync(adminSession.closeReconciledOrder(orderId)).toBeRejectedWithError(/Revisa/);
 
     // Otro empleado (Durango) reintenta: ajusta, comprueba y marca `synced`.
     spy.and.callThrough();
