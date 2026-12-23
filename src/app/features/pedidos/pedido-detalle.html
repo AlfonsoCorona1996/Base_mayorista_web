@@ -700,7 +700,7 @@
       </button>
       <button type="button" role="tab" [attr.aria-selected]="activeTab() === 'bitacora'" [class.is-active]="activeTab() === 'bitacora'" (click)="setActiveTab('bitacora')">
         <span class="material-symbols-rounded" aria-hidden="true">history</span>
-        Bitacora
+        Bitácora
       </button>
     </nav>
 
@@ -1557,14 +1557,23 @@
     }
 
     <section class="panel" id="bitacora" #timelineSection [class.tab-hidden]="activeTab() !== 'bitacora'">
+      @if (activeTab() === "bitacora") {
       <app-activity-log
+        [order]="current"
+        [payments]="vm.canViewFinancialSummary"
+        [incidents]="incidents()"
+        [incidentRead]="incidentRead()"
+        [failed]="eventsFailed()"
+        (refreshRequested)="refreshEvents(); loadIncidents()"
         [events]="events()"
         [hasMore]="eventsHasMore()"
         [loading]="eventsLoading()"
         (loadMoreRequested)="loadEvents()"
       />
+      }
     </section>
 
+    @if (activeTab() !== "bitacora") {
     <div class="sticky-action-bar" [class.show]="showStickyFooter() && !overlayOpen()" [attr.aria-hidden]="overlayOpen() ? 'true' : null">
       <button class="link-back link-back--icon sticky-back-btn" type="button" (click)="backToList()" aria-label="Volver">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -1596,6 +1605,7 @@
       <button type="button" class="stock-fab" (click)="scrollToFirstInsufficientProduct(current)">
         {{ vm.insufficientItemsCount }} errores
       </button>
+    }
     }
   </section>
 

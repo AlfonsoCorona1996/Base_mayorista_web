@@ -16,6 +16,25 @@ describe("Ciclo de pedido nuevo en Firestore Emulator", () => {
     connectFirestoreEmulator(FIRESTORE, "127.0.0.1", 8080);
     connectAuthEmulator(FIREBASE_AUTH, "http://127.0.0.1:9099", { disableWarnings: true });
   });
+  it("pagina movimientos con la misma fecha sin duplicarlos ni omitirlos", async () => {
+    TestBed.configureTestingModule({ providers: [
+      provideHttpClient(),
+      { provide: BusinessScopeService, useValue: {
+        activeBusinessIds: () => ["bm"], availableBusinessIds: () => ["bm"], writeBusinessId: () => "bm",
+      } },
+    ] });
+    const orders = TestBed.inject(OrdersService);
+    const id = crypto.randomUUID();
+    const createdAt = new Date();
+    await Promise.all(Array.from({length: 24}, (_, i) =>
+      setDoc(doc(FIRESTORE, "orders", id, "events", "event-" + i), {createdAt, type: "ITEM_PACKED"})));
+    const first = await orders.listEventsPage(id);
+    const second = await orders.listEventsPage(id, 20, first.cursor);
+    expect(first.events.length).toBe(20);
+    expect(second.events.length).toBe(4);
+    expect(new Set([...first.events, ...second.events].map(e => e.id)).size).toBe(24);
+  }, 25000);
+
   for (const advance of [100, 300]) {
     it("con anticipo de " + advance + " conserva el cierre y acredita una sola devolución", async () => {
       TestBed.configureTestingModule({ providers: [
