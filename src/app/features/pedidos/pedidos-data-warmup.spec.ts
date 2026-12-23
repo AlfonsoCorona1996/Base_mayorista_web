@@ -48,7 +48,7 @@ describe("Arranque de datos de Pedidos (R5)", () => {
     expect(await router.navigateByUrl("/pedidos")).toBeTrue();
     await waitFor(() => routes.loadFromFirestore.calls.count() > 0);
     expect(orders.loadFromFirestore).toHaveBeenCalledTimes(1);
-    expect(customers.loadCustomers).toHaveBeenCalledOnceWith();
+    expect(customers.loadCustomers).toHaveBeenCalledOnceWith({ reuseRecent: true });
     expect(routes.loadFromFirestore).toHaveBeenCalledTimes(1);
   });
 

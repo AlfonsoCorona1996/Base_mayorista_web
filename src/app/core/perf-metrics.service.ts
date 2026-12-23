@@ -20,6 +20,8 @@ import { environment } from "../../environments/environment";
  * describen el navegador; los tiempos internos del backend se miden aparte.
  */
 export type PerfMetricName =
+  | "boot_navigation_ms"
+  | "dashboard_data_ms"
   | "auth_guard_ms"
   | "session_bootstrap_ms"
   | "orders_first_snapshot_ms"

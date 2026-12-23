@@ -24,6 +24,15 @@ export class BusinessScopeService {
     return ids.length > 0 ? ids : ["bm"];
   });
 
+  /** Identidad autorizada, independiente del filtro visual del negocio activo. */
+  readonly readSession = computed(() => {
+    const actor = this.authz.currentUserSig();
+    const user = this.authz.effectiveUserSig();
+    return actor && user
+      ? JSON.stringify([actor.uid, user.uid, user.roleId, this.availableBusinessIds()])
+      : "";
+  });
+
   showSwitcher = computed(() => this.availableBusinessIds().length > 1);
   scopeLock = computed(() => this.scopeLockSignal());
   isScopeLocked = computed(() => this.scopeLockSignal() !== null);

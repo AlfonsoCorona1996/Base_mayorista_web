@@ -402,7 +402,7 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
       })], jasmine.any(Array));
     });
 
-    it("muestra el aviso completo sin desbordar el modal en los cinco tamaños requeridos", async () => {
+    it("muestra el aviso completo sin desbordar el modal en los tamaños requeridos", async () => {
       TestBed.inject(AuthzService).canCap = () => true;
       component.initialHydration.set(false);
       component.addItemModalOpen.set(true);
@@ -424,7 +424,7 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
       expect(root.querySelector(".manual-below-cost-authorize")).toBeTruthy();
 
       const css = Array.from(document.styleSheets).flatMap(sheet => Array.from(sheet.cssRules, rule => rule.cssText)).join("\n");
-      for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024], [390, 844], [360, 800]]) {
+      for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024], [440, 956], [390, 844], [360, 800], [320, 568], [844, 390]]) {
         const frame = document.createElement("iframe");
         frame.style.width = `${width}px`;
         frame.style.height = `${height}px`;
@@ -453,6 +453,26 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
           expect(message.clientHeight).withContext(label).toBeGreaterThan(0);
           const actions = doc.querySelector<HTMLElement>(".sheet-add-item-ios .sheet-footer")!;
           expect(message.getBoundingClientRect().bottom).withContext(label).toBeLessThanOrEqual(actions.getBoundingClientRect().top);
+          if (width <= 1024) {
+            const backdrop = doc.querySelector<HTMLElement>(".product-editor-backdrop")!;
+            const visible = height < 450 ? 190 : 420;
+            doc.documentElement.style.setProperty("--add-item-vv-height", visible + "px");
+            doc.documentElement.style.setProperty("--add-item-vv-top", "30px");
+            const field = dialog.querySelector<HTMLInputElement>("input:not([disabled]):not([type=hidden]):not([type=radio])")!;
+            field.focus();
+            expect(dialog.getBoundingClientRect().top).withContext(label).toBeGreaterThanOrEqual(29);
+            expect(dialog.getBoundingClientRect().bottom).withContext(label).toBeLessThanOrEqual(visible + 31);
+            if (visible === 190) dialog.scrollTop = dialog.scrollHeight;
+            expect(actions.getBoundingClientRect().bottom).withContext(label).toBeLessThanOrEqual(visible + 31);
+            expect(backdrop.getBoundingClientRect().height).withContext(label).toBeCloseTo(height, 0);
+            field.blur();
+            dialog.scrollTop = 0;
+            body.scrollTop = body.scrollHeight;
+            if (width <= 640 || height < 450) {
+              expect(dialog.getBoundingClientRect().height).withContext(label).toBeCloseTo(height, 0);
+            }
+            expect(dialog.scrollWidth).withContext(label).toBeLessThanOrEqual(dialog.clientWidth);
+          }
           const save = actions.querySelector<HTMLButtonElement>(".primary")!;
           const authorize = doc.querySelector<HTMLButtonElement>(".manual-below-cost-authorize");
           expect(save.getBoundingClientRect().height).withContext(label).toBeGreaterThanOrEqual(44);
@@ -1323,6 +1343,26 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
       return order;
     }
 
+    for (const status of ["entregado", "entregado_parcial", "pago_pendiente", "pagado_parcial", "pagado", "closed", "cancelado", "devuelto"] as const) {
+      it("bloquea recepción individual y masiva sin línea de proveedor en " + status, async () => {
+        const order = prepareBulkOrder(1);
+        order.status = status;
+        expect(component.visibleProductCardsVm()[0].showSupplierReceive).toBeFalse();
+        expect(component.productBulkActionType(order)).toBeNull();
+        await component.receiveItem(order, order.items[0]);
+        await component.runProductBulkAction();
+        expect(upsertSupplierOperations).not.toHaveBeenCalled();
+        expect(receiveSupplierLine).not.toHaveBeenCalled();
+      });
+    }
+
+    it("descarta el clic de una pestaña anterior a la entrega", async () => {
+      const order = prepareBulkOrder(1);
+      ordersGetById.and.returnValue({ ...order, delivery_status: "delivered" });
+      await component.receiveItem(order, order.items[0]);
+      expect(upsertSupplierOperations).not.toHaveBeenCalled();
+    });
+
     it("muestra progreso mientras prepara y completa la recepción", async () => {
       prepareBulkOrder(3);
       let resolveUpsert!: (value: number) => void;
@@ -1343,6 +1383,31 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
       expect(component.productBulkActionSaving()).toBeFalse();
       expect(component.productBulkActionProgress()).toBeNull();
       expect(component.actionToast()).toContain("3 producto(s) recibido(s)");
+    });
+
+    it("distingue liquidación de cierre y evita ofrecer un segundo cobro", () => {
+      const order = prepareBulkOrder(1);
+      order.status = "pagado";
+      order.delivered_at = "2026-12-22T12:00:00Z";
+      order.delivery_status = "delivered";
+      order.customer_payment_status = "collected";
+      order.items[0].price_clienta = 100;
+      order.totals = { ...order.totals, paid_amount: 100 };
+      expect(component.closureNotice()?.label).toContain("conciliar");
+      expect(component.canCompleteClosure(order)).toBeFalse();
+      order.settlement_status = "reconciled";
+      expect(component.canCompleteClosure(order)).toBeTrue();
+      order.delivery_status = "pending";
+      expect(component.canCompleteClosure(order)).toBeFalse();
+      expect(component.canRegisterPayment(order)).toBeFalse();
+    });
+
+    it("muestra el cierre real en el detalle", () => {
+      const order = prepareBulkOrder(1);
+      order.status = "closed";
+      order.delivered_at = "2026-12-22T12:00:00Z";
+      order.totals = { ...order.totals, paid_amount: 100 };
+      expect(component.closureNotice()?.label).toBe("Pedido cerrado");
     });
 
     it("procesa varias líneas a la vez y consolida actualizaciones y recargas", async () => {

@@ -87,6 +87,18 @@
           </div>
           <h1>{{ vm.customerName }}</h1>
           <p class="muted page-updated">Actualizado {{ current.updated_at | date: "short" }}</p>
+          @if (closureNotice(); as notice) {
+            <p class="closure-notice" [class.closure-notice--closed]="notice.closed" role="status">
+              {{ notice.label }}
+              @if (notice.closed && current.closed_at) {
+                <span> · {{ current.closed_at | date: "dd/MM/yyyy HH:mm" }}</span>
+              }
+            </p>
+            @if (!notice.closed && canCompleteClosure(current)) {
+              <button type="button" class="btn primary" [disabled]="collectionDecisionSaving()"
+                (click)="completeClosure(current)">Cerrar pedido</button>
+            }
+          }
           <div class="title-row title-row--meta">
             <span class="meta-dot-pill">
               <span class="material-symbols-rounded" aria-hidden="true">{{ statusIcon(current.status) }}</span>
@@ -143,7 +155,7 @@
             {{ phase.actionId === "confirm_items" ? vm.confirmExistencesActionLabel : phase.label }}
           </button>
         }
-        @if (canCloseOrder(current)) {
+        @if (canRegisterPayment(current)) {
           <button
             type="button"
             class="btn payment-close-btn with-icon head-action-desktop"
@@ -264,7 +276,7 @@
         <div class="sheet more-actions-sheet" role="dialog" aria-modal="true" aria-labelledby="more-actions-title" (click)="$event.stopPropagation()">
           <div class="sheet-handle" aria-hidden="true"></div>
           <h2 id="more-actions-title" class="sheet-title-compact">Más acciones</h2>
-          @if (canCloseOrder(current)) {
+          @if (canRegisterPayment(current)) {
             <button type="button" class="menuItem" (click)="closeMoreActionsSheet(); openPaymentModal()">
               <span class="material-symbols-rounded" aria-hidden="true">payments</span>
               Registrar cobro
@@ -2399,7 +2411,7 @@
   }
 
   @if (addItemModalOpen()) {
-    <div class="sheet-backdrop sheet-backdrop--add-item" (click)="closeAddItemModal()">
+    <div class="sheet-backdrop sheet-backdrop--add-item product-editor-backdrop" (click)="closeAddItemModal()">
       <div
         class="sheet full sheet-add-item-ios"
         [class.sheet-add-item-ios--searching]="!canSubmitNewItem()"

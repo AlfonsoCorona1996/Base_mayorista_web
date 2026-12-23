@@ -138,6 +138,21 @@ describe("OrdersService - snapshots incrementales (R2)", () => {
     delete (window as unknown as { bmPerf?: unknown }).bmPerf;
   });
 
+  it("libera el arranque pendiente y rechaza callbacks tras cambiar de negocios", async () => {
+    setup();
+    available.set(["bm"]);
+    const first = service.loadFromFirestore();
+    available.set(["catalogo"]);
+    const second = service.loadFromFirestore();
+    expect(source.listeners[0].unsubscribed).toBeTrue();
+    await first;
+    source.listeners[0].emit([{ id: "anterior", data: orderData(1, serverTime(1)) }]);
+    expect(service.list()).toEqual([]);
+    source.listeners[1].emit([]);
+    await second;
+    expect(service.hasCurrentListener()).toBeTrue();
+  });
+
   it("primer snapshot: construye el estado completo, normalizado y ordenado", async () => {
     setup();
     for (let index = 0; index < 12; index++) world.set(orderId(index), orderData(index, serverTime(index)));
