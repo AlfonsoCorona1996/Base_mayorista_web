@@ -986,7 +986,7 @@
               <div class="main-info">
                 @if (card.imageUrl) {
                   <button type="button" class="image-container" (click)="openImagePreview(card.imageUrl)">
-                    <img [src]="card.imageUrl" [alt]="item.title" />
+                    <img loading="lazy" decoding="async" width="64" height="64" [src]="card.imageUrl" [alt]="item.title" />
                     <span
                       class="source-tag source-text--overlay"
                       [class.source--catalogo]="item.source === 'catalogo'"
@@ -2555,7 +2555,7 @@
                         <div class="listbox-row">
                         <button type="button" class="listbox-thumb-btn" [disabled]="!s.image_urls[0]" [attr.aria-label]="'Ampliar foto de ' + s.title" (mousedown)="$event.preventDefault()" (click)="openImageViewer(s.image_urls, 0, s.title, $event)">
                           @if (s.image_urls[0]) {
-                            <img class="listbox-thumb" [src]="s.image_urls[0]" alt="" />
+                            <img class="listbox-thumb" loading="lazy" decoding="async" width="52" height="52" [src]="s.image_urls[0]" alt="" />
                           } @else {
                             <div class="photo-placeholder photo-placeholder-sm" aria-hidden="true">
                               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -2629,7 +2629,7 @@
                     <div class="listbox-row">
                     <button type="button" class="listbox-thumb-btn" [disabled]="!c.image" [attr.aria-label]="'Ampliar foto de ' + c.doc.listing.title" (mousedown)="$event.preventDefault()" (click)="openImageViewer(catalogResultImages(c), 0, c.doc.listing.title || 'Producto', $event)">
                       @if (c.image) {
-                        <img class="listbox-thumb" [src]="c.image" alt="" />
+                        <img class="listbox-thumb" loading="lazy" decoding="async" width="52" height="52" [src]="c.image" alt="" />
                       } @else {
                         <div class="photo-placeholder photo-placeholder-sm" aria-hidden="true">
                           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -2693,7 +2693,7 @@
                         <div class="listbox-row">
                         <button type="button" class="listbox-thumb-btn" [disabled]="catalogProductResultImages(result, p).length === 0" [attr.aria-label]="'Ampliar foto de ' + p.name" (mousedown)="$event.preventDefault()" (click)="openImageViewer(catalogProductResultImages(result, p), 0, p.name, $event)">
                           @if (p.image_url) {
-                            <img class="listbox-thumb" [src]="p.image_url" alt="" />
+                            <img class="listbox-thumb" loading="lazy" decoding="async" width="52" height="52" [src]="p.image_url" alt="" />
                           } @else {
                             <div class="photo-placeholder photo-placeholder-sm" aria-hidden="true">
                               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">

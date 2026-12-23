@@ -138,7 +138,7 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
           load: jasmine.createSpy("load").and.resolveTo(),
           record: jasmine.createSpy("record").and.resolveTo(), entries: () => [], search: () => [],
         } },
-        { provide: ReturnsService, useValue: {} },
+        { provide: ReturnsService, useValue: { returns: () => [] } },
         {
           provide: FinanceService,
           useValue: {
@@ -828,6 +828,35 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
       inventoryRows.set([item]);
       await component.pickInventory(item);
     }
+
+    it("difiere las fotos del pedido y de las sugerencias sin perder su descripción", () => {
+      const image = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
+      const order = makeOrder([{
+        item_id: "sandalia", title: "Sandalia rosa", source: "catalogo", state: "borrador",
+        image_url: image, quantity: 1, price_cost: 50, price_clienta: 80, price_public: 100,
+      }]);
+      order.packages = [];
+      order.timeline = [];
+      ordersGetById.and.returnValue(order);
+      component.orderId.set(order.order_id);
+      component.initialHydration.set(false);
+      inventoryRows.set([makeInventoryItem("INV-1", 2, { image_urls: [image] })]);
+      component.addItemModalOpen.set(true);
+      component.newItemSource.set("inventario");
+      component.newItemSearch.set("sandalia");
+      component.showProductList.set(true);
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      const photo = root.querySelector<HTMLImageElement>(".image-container img");
+      const thumb = root.querySelector<HTMLImageElement>(".listbox-thumb");
+      expect(photo?.alt).toBe("Sandalia rosa");
+      expect(thumb?.closest("button")?.getAttribute("aria-label")).toContain("Sandalia de inventario");
+      for (const img of [photo, thumb]) {
+        expect(img?.loading).toBe("lazy");
+        expect(img?.decoding).toBe("async");
+        expect(img?.getAttribute("src")).toBe(image);
+      }
+    });
 
     it("excluye de las sugerencias los artículos sin piezas disponibles", () => {
       inventoryRows.set([
