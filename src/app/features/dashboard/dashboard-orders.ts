@@ -24,6 +24,7 @@ export function dashboardSource(
     listen(ids, next, error) {
       let stopped = false;
       let full = false;
+      let coverageTimer: ReturnType<typeof setTimeout> | undefined;
       let validated = false;
       let expected: number | undefined;
       let first: OrdersSnapshotEvent | undefined;
@@ -33,8 +34,26 @@ export function dashboardSource(
         full = true;
         clearTimeout(timer);
         cancel?.();
+        // La consulta filtrada ya pudo llenar la caché con un subconjunto.
+        // Nunca publicar como primera vista un resultado que sabemos incompleto.
+        let awaitingServer = !!first && expected !== undefined && first.size !== expected;
         first = undefined;
-        cancel = source.listen(ids, next, error);
+        if (awaitingServer) {
+          coverageTimer = setTimeout(() => {
+            if (stopped || !awaitingServer) return;
+            cancel?.();
+            error(new Error("No se pudo confirmar el historial completo de pedidos."));
+          }, 8000);
+        }
+        cancel = source.listen(ids, event => {
+          if (stopped || (awaitingServer && event.fromCache)) return;
+          awaitingServer = false;
+          clearTimeout(coverageTimer);
+          next(event);
+        }, cause => {
+          clearTimeout(coverageTimer);
+          if (!stopped) error(cause);
+        });
       };
       const verify = () => {
         if (stopped || full || validated || expected === undefined || !first) return;
@@ -61,6 +80,7 @@ export function dashboardSource(
       }
       return () => {
         stopped = true;
+        clearTimeout(coverageTimer);
         clearTimeout(timer);
         first = undefined;
         cancel?.();

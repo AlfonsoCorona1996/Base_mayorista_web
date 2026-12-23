@@ -39,6 +39,8 @@ describe("Inicio y el historial de pedidos", () => {
     expect(streams[0].stop).toHaveBeenCalled();
     streams[0].next(snap(4));
     expect(publish).not.toHaveBeenCalled();
+    streams[1].next(snap(3, true));
+    expect(publish).not.toHaveBeenCalled();
     streams[1].next(snap(5));
     expect(publish.calls.mostRecent().args[0].size).toBe(5);
     stop();
