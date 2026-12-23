@@ -8241,6 +8241,28 @@ code {
 }
 
 @media (max-width: 640px) {
+  /* El fondo cubre la ventana aun si Safari conserva la altura del teclado.
+     Solo un editor con foco necesita reservar espacio para el teclado. */
+  .sheet-backdrop.product-editor-backdrop {
+    inset: 0;
+    height: 100dvh;
+    padding-block: env(safe-area-inset-top, 0px) env(safe-area-inset-bottom, 0px);
+    padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+  }
+
+  .product-editor-backdrop:has(input:focus, textarea:focus, [contenteditable]:focus) {
+    padding-top: max(env(safe-area-inset-top, 0px), var(--add-item-vv-top, 0px));
+    padding-bottom: max(env(safe-area-inset-bottom, 0px),
+      calc(100dvh - var(--add-item-vv-height, 100dvh) - var(--add-item-vv-top, 0px)));
+  }
+
+  .product-editor-backdrop .sheet.full.sheet-add-item-ios {
+    width: 100%;
+    max-height: 100%;
+    border: 0;
+    border-radius: 0;
+  }
+
   .sheet.full.sheet-add-item-ios .sheet-footer {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -8264,6 +8286,19 @@ code {
 
   .sheet-add-item-ios .add-item-primary-wrap .btn.primary {
     width: 100%;
+  }
+
+  .product-editor-backdrop .sheet.full .sheet-footer:not(:has(.add-item-primary-wrap > span)) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: var(--ui-space-8, 8px);
+  }
+
+  .product-editor-backdrop .sheet-footer .btn.ghost,
+  .product-editor-backdrop .add-item-primary-wrap .btn.primary {
+    min-width: 0;
+    min-height: 44px;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .sheet-add-item-ios .clienta-discount-btn__label {
