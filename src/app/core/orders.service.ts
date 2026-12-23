@@ -2286,7 +2286,7 @@ export class OrdersService {
     const events = snap.docs.map((docSnap) => {
       const data = docSnap.data() as any;
       const toIso = (val: any) => {
-        if (!val) return new Date().toISOString();
+        if (!val) return "";
         if (val.toDate) return val.toDate().toISOString();
         return String(val);
       };
@@ -2307,7 +2307,8 @@ export class OrdersService {
       } as OrderEvent;
     });
     const last = snap.docs[snap.docs.length - 1];
-    return { events, cursor: last ? last.get("createdAt") : cursor };
+    // El snapshot incluye el ID para desempatar marcas de tiempo iguales.
+    return { events, cursor: last ?? null };
   }
 
   async updateItemState(orderId: string, itemId: string, state: OrderItemState) {

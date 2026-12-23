@@ -1442,11 +1442,22 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     this.dependencyState.update((current) => ({ ...current, [dep]: state }));
   }
 
+  readonly incidentRead = signal<"loading" | "ready" | "failed">("loading");
+  private incidentReadVersion = 0;
+
   async loadIncidents() {
     const orderId = this.orderId();
     if (!orderId) return;
-    const list = await this.orders.listIncidents(orderId).catch(() => []);
-    this.incidents.set(list);
+    const version = ++this.incidentReadVersion;
+    this.incidentRead.set("loading");
+    try {
+      const list = await this.orders.listIncidents(orderId);
+      if (version !== this.incidentReadVersion || orderId !== this.orderId()) return;
+      this.incidents.set(list);
+      this.incidentRead.set("ready");
+    } catch {
+      if (version === this.incidentReadVersion) this.incidentRead.set("failed");
+    }
   }
 
   async loadCollectionEvents(): Promise<void> {
@@ -1569,26 +1580,37 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     return this.toNameAndFirstSurname(raw);
   }
 
-  async loadEvents() {
+  readonly eventsFailed = signal(false);
+  private eventsVersion = 0;
+  private retryFirstPage = false;
+
+  async loadEvents(refresh = false) {
     const orderId = this.orderId();
-    if (!orderId) return;
-    if (this.eventsLoading() || !this.eventsHasMore()) return;
+    if (!orderId || (!refresh && (this.eventsLoading() || (!this.eventsHasMore() && !this.eventsFailed())))) return;
+    const version = ++this.eventsVersion;
+    const first = refresh || this.retryFirstPage || !this.eventsCursor();
     this.eventsLoading.set(true);
+    this.eventsFailed.set(false);
     try {
-      const page = await this.orders.listEventsPage(orderId, 20, this.eventsCursor()).catch(() => ({ events: [], cursor: null }));
-      this.events.update((current) => [...current, ...page.events]);
+      const page = await this.orders.listEventsPage(orderId, 20, first ? null : this.eventsCursor());
+      if (version !== this.eventsVersion || orderId !== this.orderId()) return;
+      const merged = new Map((first ? [] : this.events()).map(row => [row.id, row]));
+      for (const row of page.events) merged.set(row.id, row);
+      this.events.set([...merged.values()]);
       this.eventsCursor.set(page.cursor ?? null);
-      if (!page.events.length) this.eventsHasMore.set(false);
+      this.eventsHasMore.set(page.events.length === 20 && !!page.cursor);
+      this.retryFirstPage = false;
+    } catch {
+      if (version !== this.eventsVersion) return;
+      this.retryFirstPage = first;
+      this.eventsFailed.set(true);
     } finally {
-      this.eventsLoading.set(false);
+      if (version === this.eventsVersion) this.eventsLoading.set(false);
     }
   }
 
   async refreshEvents() {
-    this.events.set([]);
-    this.eventsCursor.set(null);
-    this.eventsHasMore.set(true);
-    await this.loadEvents();
+    await this.loadEvents(true);
   }
 
   customerName(order: Order | null): string {
@@ -3788,6 +3810,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     try {
       await this.orders.updateItemState(order.order_id, item.item_id, "empaque");
       await this.orders.logEvent(order.order_id, "ITEM_PACKED", `Empaque: ${item.title}`, {
+        itemTitle: item.title, variant: item.variant ?? null, color: item.color ?? null,
         itemId: item.item_id,
       });
       this.actionError.set(null);
@@ -8939,6 +8962,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
       await this.orders.updateItemState(order.order_id, item.item_id, nextState);
     }
     await this.orders.logEvent(order.order_id, "ITEM_MARKED_AVAILABLE", `Disponible (menu): ${item.title}`, {
+      itemTitle: item.title, variant: item.variant ?? null, color: item.color ?? null,
       itemId: item.item_id,
       confirmedQty: qty,
     });
@@ -8967,6 +8991,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
       confirmed_qty: 0,
     });
     await this.orders.logEvent(order.order_id, "ITEM_MARKED_OUT_OF_STOCK", `Agotado (menu): ${item.title}`, {
+      itemTitle: item.title, variant: item.variant ?? null, color: item.color ?? null,
       itemId: item.item_id,
       packedQtyRemoved: packedQty,
     });
@@ -9075,6 +9100,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     const nextState: OrderItemState = item.source === "inventario" ? "reservado_inventario" : "confirmando_proveedor";
     await this.orders.updateItemState(order.order_id, item.item_id, nextState);
     await this.orders.logEvent(order.order_id, "ITEM_REVERTED_PENDING", `Regresado a pendiente: ${item.title}`, {
+      itemTitle: item.title, variant: item.variant ?? null, color: item.color ?? null,
       itemId: item.item_id,
       packedQtyRemoved: packedQty,
     });
@@ -9379,6 +9405,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
       await this.orders.updateItems(order.order_id, nextItems, live.items || []);
       await this.orders.logEvent(order.order_id, "ITEM_UPDATED", `Descuento actualizado: ${target.title}`, {
         itemId: target.item_id,
+        itemTitle: target.title,
         previousClientaPrice: previousClienta,
         nextClientaPrice: value,
       });
@@ -9571,6 +9598,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
       });
       if (lateNote) {
         await this.logOrderEventBestEffort(order.order_id, "ITEM_ADDED_LATE", `Item agregado fuera de flujo: ${item.title}`, {
+          itemTitle: item.title, variant: item.variant ?? null, color: item.color ?? null,
           itemId: item.item_id,
           source: item.source,
           note: lateNote,
@@ -9831,12 +9859,15 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
 
     await this.logOrderEventBestEffort(order.order_id, "ITEM_UPDATED", `Item editado: ${updated.title}`, {
       itemId: target.item_id,
+      prevVariant: target.variant ?? null,
+      prevColor: target.color ?? null,
       prevQty: this.itemQuantity(target),
       nextQty,
       mergedItemIds: merge.mergedItemIds,
       mergedQuantity: merge.addedQuantity,
       savedQty: nextItems.find(item => item.item_id === target.item_id)?.quantity ?? nextQty,
       previousClientaPrice: target.price_clienta ?? null,
+      nextClientaPrice: updated.price_clienta ?? null,
       ...this.orderItemPriceAuditMeta(updated),
     });
 
@@ -9944,8 +9975,10 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
   }
 
   private orderItemPriceAuditMeta(item: OrderItem): Record<string, unknown> {
-    if (!item.price_selected_tier) return {};
+    const snapshot = { itemTitle: item.title, variant: item.variant ?? null, color: item.color ?? null };
+    if (!item.price_selected_tier) return snapshot;
     return {
+      ...snapshot,
       priceSelectedTier: item.price_selected_tier,
       priceOverrideReason: item.price_override_reason || null,
       priceOverrideBy: item.price_override_by || null,
@@ -10308,6 +10341,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     await this.orders.updateItems(order.order_id, nextItems, live.items || []);
     await this.orders.syncDerivedStatus(order.order_id).catch(() => null);
     await this.orders.logEvent(order.order_id, "ITEM_REMOVED", `Item removido: ${item.title}`, {
+      itemTitle: item.title, variant: item.variant ?? null, color: item.color ?? null,
       itemId: item.item_id,
     });
     this.showActionToast(`"${item.title}" eliminado del pedido.`);
