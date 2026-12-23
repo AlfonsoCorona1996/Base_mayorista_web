@@ -95,6 +95,7 @@ const labels = {
     SYSTEM_ERROR: 'Error del sistema',
     ORDER_ITEM_AUTHORITATIVE_ADD: 'Alta validada por el servidor',
     ORDER_ITEM_AUTHORITATIVE_PATCH: 'Edición validada por el servidor',
+    ORDER_ITEMS_AUTHORITATIVE_UPDATE: 'Artículos y totales validados por el servidor',
     SALES_NOTE_GENERATED: 'Nota de venta generada',
     NOTE_ADDED: 'Nota agregada',
   },
@@ -185,7 +186,8 @@ export function present(
     const n = m.receivedNow ?? m.qty;
     parts.push(n + (n === 1 ? ' pieza' : ' piezas'));
   }
-  if (num(m.item_count)) parts.push(m.item_count + ' productos en el pedido');
+  if (num(m.item_count))
+    parts.push(m.item_count === 1 ? '1 renglón en el pedido' : m.item_count + ' renglones en el pedido');
   if (type === 'ORDER_SETTLEMENT_UPDATED' && m.closed === true) title = 'Pedido cerrado';
   if (type === 'ORDER_STATUS_DERIVED' && m.previous_status && m.next_status)
     parts.push(friendly(m.previous_status) + ' → ' + friendly(m.next_status));

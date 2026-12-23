@@ -51,6 +51,16 @@ describe('Bitácora de pedido', () => {
     expect(row(event('UNKNOWN')).title).not.toContain('?');
     expect(row({ ...event('UNKNOWN'), createdAt: '' }).day).toBe('');
   });
+  it('distingue los renglones validados por el servidor de las piezas', () => {
+    const type = 'ORDER_ITEMS_AUTHORITATIVE_UPDATE';
+    const r = row(event(type, { item_count: 1, below_cost_items: ['privado'] }));
+    expect(r.category).toBe('Sistema');
+    expect(r.title).toBe('Artículos y totales validados por el servidor');
+    expect(r.summary).toBe('1 renglón en el pedido');
+    expect(JSON.stringify(r)).not.toContain('privado');
+    expect(row(event(type, { item_count: 2 })).summary).toBe('2 renglones en el pedido');
+    expect(row(event(type)).summary).toBe('');
+  });
   it('filtra sin acentos, por artículo y por fecha', () => {
     const f = TestBed.createComponent(ActivityLogComponent);
     f.componentRef.setInput('order', { items: [{ item_id: 'a', title: 'Pantalón' }] });
