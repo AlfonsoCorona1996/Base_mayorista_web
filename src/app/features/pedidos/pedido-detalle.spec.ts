@@ -171,6 +171,43 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
       spyOnProperty(document, "visibilityState", "get").and.returnValue("visible");
     });
 
+    it("solo pide el catálogo BM tras escribir una búsqueda local válida", fakeAsync(() => {
+      const load = TestBed.inject(NormalizedListingsService).loadAllValidated;
+      component.openAddItemModal();
+      tick(200);
+      expect(load).not.toHaveBeenCalled();
+      component.onNewItemSearchChange("a");
+      tick(200);
+      expect(load).not.toHaveBeenCalled();
+      component.onNewItemSearchChange("ab");
+      component.onNewItemSearchChange("abrigo");
+      tick(200);
+      expect(load).toHaveBeenCalledOnceWith("bm");
+    }));
+
+    it("no inicia una búsqueda pendiente al cerrar o pasar a inventario", fakeAsync(() => {
+      component.openAddItemModal();
+      component.onNewItemSearchChange("abrigo");
+      component.closeAddItemModal();
+      tick(200);
+      component.openAddItemModal();
+      component.onNewItemSearchChange("vestido");
+      component.onNewItemSourceChange("inventario");
+      component.onNewItemSearchChange("sandalia");
+      tick(200);
+      expect(TestBed.inject(NormalizedListingsService).loadAllValidated).not.toHaveBeenCalled();
+    }));
+
+    it("conserva la carga de variantes durante la edición de una ficha BM", async () => {
+      const item = { item_id: "1", source: "catalogo", product_id: "ref" } as OrderItem;
+      ordersGetById.and.returnValue({ items: [item] } as Order);
+      component.orderId.set("p1");
+      component.addItemMode.set("edit");
+      component.editTargetItemId.set("1");
+      await component["refreshAddItemSources"]({ force: true });
+      expect(TestBed.inject(NormalizedListingsService).loadAllValidated).toHaveBeenCalledOnceWith("bm");
+    });
+
     it("reutiliza una consulta reciente y vuelve a pedir existencias sin movimientos tras seis segundos", fakeAsync(() => {
       component["onVisibilityChange"]();
       expect(loadInventory).not.toHaveBeenCalled();
