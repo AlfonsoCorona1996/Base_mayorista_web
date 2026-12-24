@@ -2537,9 +2537,9 @@
                 </div>
                 <small class="add-item-search-help">Escribe al menos 2 caracteres o escanea el código.</small>
               </div>
-              @if (showProductList() && catalogLocalSearchActive() && catalogLoaded()) {
+              @if (showProductList() && catalogLocalSearchActive() && (historyPager ? historyPager.page() || historyPager.fallback() : catalogLoaded())) {
                 <section class="bm-tools" aria-label="Filtros del catálogo BM">
-                  @if (catalogAtLimit()) {
+                  @if (!historyPager && catalogAtLimit()) {
                     <small>Solo se consultan las 12,000 fichas más recientes. Pueden faltar productos anteriores.</small>
                   }
                   <div class="bm-toolbar">
@@ -2584,10 +2584,25 @@
                     </div>
                   }
                   @if (!catalogLocalSearchPending() && !catalogSourceLoading() && catalogMatches().length) {
-                    <div class="bm-found">{{ catalogMatches().length }} {{ catalogMatches().length === 1 ? "producto" : "productos" }} · Por relevancia</div>
+                    <div class="bm-found">{{ catalogMatches().length }} {{ catalogMatches().length === 1 ? "producto" : "productos" }} {{ historyPager?.page() ? 'en esta página' : '· Por relevancia' }}</div>
                     <small>Disponibilidad registrada en la ficha. Confirma antes de ofrecer.</small>
                   }
                 </section>
+              }
+              @if (showProductList() && catalogLocalSearchActive() && historyPager; as pager) {
+                @if (pager.message()) {
+                  <div role="status">{{ pager.message() }}
+                    <button type="button" class="btn ghost" (click)="searchBm()">Volver a consultar</button>
+                  </div>
+                }
+                @if (pager.busy()) { <div role="status">Buscando en el historial…</div> }
+                @if (pager.page(); as page) {
+                  <div class="search-results-count">
+                    <button type="button" class="btn ghost" [disabled]="pager.busy() || pager.number() === 1" (click)="searchBm(-1)">Anterior</button>
+                    <span role="status">Página {{ pager.number() }}</span>
+                    <button type="button" class="btn ghost" [disabled]="pager.busy() || !page.next" (click)="searchBm(1)">Siguiente</button>
+                  </div>
+                }
               }
               @if (showProductList() && (inventorySearchActive() || catalogLocalSearchActive() || catalogSuggestions().length > 0 || catalogProductSuggestions().length > 0 || catalogProductSearching() || catalogProductSearchAttempted() || catalogProductSearchError())) {
                 <div class="listbox" role="region" aria-label="Resultados de productos">
@@ -2672,7 +2687,7 @@
                       <button type="button" class="btn ghost" (click)="retryAddItemCatalog()">Reintentar</button>
                     </div>
                   }
-                  @if (catalogLocalSearchActive() && !catalogLocalSearchPending() && !catalogSourceLoading() && !catalogSourceError() && catalogSuggestions().length === 0) {
+                  @if (catalogLocalSearchActive() && !catalogLocalSearchPending() && !catalogSourceLoading() && !catalogSourceError() && (!historyPager || historyPager.page() || historyPager.fallback()) && catalogSuggestions().length === 0) {
                     <div class="catalog-search-empty" role="status" aria-live="polite">
                       @if (catalogFilterCount()) { No hay coincidencias con estos filtros. Prueba a limpiarlos. }
                       @else { Sin coincidencias en las fichas cargadas. Prueba con otro nombre o SKU. }
@@ -2707,7 +2722,7 @@
                     </button>
                     </div>
                   }
-                  @if (catalogLocalSearchActive() && !catalogLocalSearchPending() && catalogMatches().length > 0) {
+                  @if (catalogLocalSearchActive() && !catalogLocalSearchPending() && !historyPager?.page() && catalogMatches().length > 0) {
                     <div class="search-results-count" role="status">
                       <span>Mostrando {{ catalogSuggestions().length }} de {{ catalogMatches().length }}</span>
                       @if (catalogMatches().length > catalogSuggestions().length) {

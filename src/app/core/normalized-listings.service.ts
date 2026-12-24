@@ -226,11 +226,17 @@ export class NormalizedListingsService {
     return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
   }
 
+  async recentBmForLab(): Promise<NormalizedListingDoc[]> {
+    if (!this.businessScope.availableBusinessIds().includes("bm")) return [];
+    const result = await this.withTimeout(this.listValidatedForBusiness("bm", null, 100), 5000);
+    return result.docs;
+  }
+
   private async listValidatedForBusiness(
     businessId: BusinessId,
     cursor?: QueryDocumentSnapshot<DocumentData> | null,
+    pageSize: number = NormalizedListingsService.ALL_VALIDATED_PAGE_SIZE,
   ): Promise<ListPage<NormalizedListingDoc>> {
-    const pageSize = NormalizedListingsService.ALL_VALIDATED_PAGE_SIZE;
     let q = query(
       this.colRef,
       where("business_id", "==", businessId),
