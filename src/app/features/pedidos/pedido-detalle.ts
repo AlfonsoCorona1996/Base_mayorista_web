@@ -41,7 +41,8 @@ import { BusinessId, normalizeBusinessId } from "../../core/rbac.constants";
 import { BarcodeProductLookupService, BarcodeProductMatch } from "../../core/barcode-product-lookup.service";
 import { PhysicalBarcodeMode, PhysicalBarcodeScannerService } from "../../core/physical-barcode-scanner.service";
 import { ApiError, UserAdminApiService } from "../../services/user-admin-api.service";
-import { FIRESTORE, STORAGE } from "../../core/firebase.providers";
+import { HistoryPager, BM_HISTORY_LAB } from "./bm-history";
+import { FIREBASE_APP, FIRESTORE, STORAGE } from "../../core/firebase.providers";
 import { ActivityLogComponent } from "../../shared/components/activity-log/activity-log.component";
 import { ClientaDiscountPanelComponent } from "../../shared/components/clienta-discount-panel/clienta-discount-panel.component";
 import { OrderPromotionComponent } from "./order-promotion.component";
@@ -334,6 +335,9 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
   private localities = inject(LocalitiesService);
   private inventory = inject(InventoryService);
   private catalog = inject(NormalizedListingsService);
+  readonly historyPager = inject(BM_HISTORY_LAB, { optional: true })
+    && FIREBASE_APP.options.projectId === "demo-bm" && location.hostname === "127.0.0.1"
+    ? new HistoryPager(id => this.catalog.getById(id), window.fetch.bind(window), () => this.catalog.recentBmForLab()) : null;
   private catalogProducts = inject(CatalogProductsService);
   private catalogImportJobs = inject(CatalogImportJobsService);
   private barcodeLookup = inject(BarcodeProductLookupService);
@@ -978,11 +982,19 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
   setCatalogFilter(key: keyof ReturnType<typeof this.catalogFilters>, value: string): void {
     this.catalogFilters.update(previous => ({ ...previous, [key]: value }));
     this.searchVisibleLimit.set(SEARCH_RESULTS_PAGE);
+    if (this.historyPager) void this.searchBm();
   }
 
   clearCatalogFilters(): void {
     this.catalogFilters.set({ supplier: "", category: "", year: "", stock: "" });
     this.searchVisibleLimit.set(SEARCH_RESULTS_PAGE);
+    if (this.historyPager) void this.searchBm();
+  }
+
+  async searchBm(direction: -1 | 0 | 1 = 0): Promise<void> {
+    if (!this.addItemModalOpen() || !this.catalogLocalSearchActive() || this.catalogLocalSearchPending()) return;
+    if (this.historyPager) return this.historyPager.load(this.catalogSearchTerm(), this.catalogFilters(), direction);
+    await this.loadAddItemCatalog().catch(() => undefined);
   }
 
   private catalogCode(value: string | undefined | null): string {
@@ -991,7 +1003,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
 
   private catalogSearchIndex = computed(() => {
     const names = new Map<string, string>();
-    return this.catalogRows().map(doc => {
+    return (this.historyPager?.page()?.docs ?? this.historyPager?.fallback() ?? this.catalogRows()).map(doc => {
       const listing = doc.listing;
       const supplier = doc.supplier_id || "";
       if (!names.has(supplier)) {
@@ -1015,6 +1027,8 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
   });
 
   readonly catalogFacets = computed(() => {
+    const facets = this.historyPager?.page()?.facets;
+    if (facets) return facets;
     const categories = new Set<string>();
     const years = new Set<string>();
     const suppliers = new Map<string, string>();
@@ -1040,6 +1054,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
   }
 
   readonly catalogMatches = computed(() => {
+    if (this.historyPager && !this.historyPager.page() && !this.historyPager.fallback()) return [];
     if (!this.catalogLocalSearchActive() || this.catalogLocalSearchPending()) return [];
     const query = this.catalogSearchTerm();
     const terms = this.buildCatalogSearchTerms(query);
@@ -1081,7 +1096,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
       }
       if (best) matches.push({ ...best, doc, vendor, time: this.toMillis(doc.created_at) });
     }
-    return matches.sort((a, b) => b.score - a.score || b.time - a.time);
+    return this.historyPager?.page() ? matches : matches.sort((a, b) => b.score - a.score || b.time - a.time);
   });
 
   readonly catalogSuggestions = computed(() => this.catalogMatches().slice(0, this.searchVisibleLimit()).map(m => ({
@@ -1415,6 +1430,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.historyPager?.reset();
     window.removeEventListener("scroll", this.onAnyScroll, true);
     document.removeEventListener("visibilitychange", this.onVisibilityChange);
     window.removeEventListener("focus", this.onWindowFocus);
@@ -5405,7 +5421,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
       const target = this.editTargetItem();
       const needsVariants = target?.source === "catalogo" && target.product_id
         && target.product_ref_type !== "catalog_product";
-      if (orderBusiness === "bm" && (needsVariants || this.catalogLocalSearchActive())) {
+      if (orderBusiness === "bm" && (needsVariants || (!this.historyPager && this.catalogLocalSearchActive()))) {
         tasks.push(this.loadAddItemCatalog());
       } else if (orderBusiness !== "bm") {
         this.catalogRows.set([]);
@@ -5576,7 +5592,9 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
   }
 
   private resetAddItemForm() {
-    this.clearCatalogFilters();
+    this.historyPager?.reset();
+    this.catalogFilters.set({ supplier: "", category: "", year: "", stock: "" });
+    this.searchVisibleLimit.set(SEARCH_RESULTS_PAGE);
     this.catalogFiltersOpen.set(false);
     if (this.catalogSearchTimer) clearTimeout(this.catalogSearchTimer);
     this.catalogSearchTimer = null;
@@ -5650,6 +5668,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
   }
 
   onNewItemSourceChange(source: string) {
+    this.historyPager?.reset();
     if (this.isEditMode()) return;
     if (this.isConvertMode() && source === "manual") return;
     const normalized = source === "inventario" || source === "manual" ? source : "catalogo";
@@ -5666,6 +5685,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
   }
 
   onNewItemSearchChange(value: string): void {
+    this.historyPager?.reset();
     // Al cambiar de fuente, el campo puede conservar el foco sin emitir otro evento focus.
     if (value.trim()) this.showProductList.set(true);
     this.newItemSearch.set(value);
@@ -5676,7 +5696,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
       if (this.newItemSearch() !== value) return;
       this.catalogSearchTerm.set(value);
       if (this.addItemModalOpen() && this.catalogLocalSearchActive()) {
-        void this.loadAddItemCatalog().catch(() => undefined);
+        void this.searchBm();
       }
     }, CATALOG_LOCAL_SEARCH_DEBOUNCE_MS);
     if ((!this.isCatalogoOrder() && !this.crossBusinessCatalogMode()) || this.newItemSource() !== "catalogo") return;
