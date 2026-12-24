@@ -165,6 +165,60 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
     // aplica a pruebas de logica pura de descuento/tabs.
   });
 
+  describe("Búsqueda local en pedidos BM", () => {
+    function search(term: string) {
+      component.newItemSearch.set(term);
+      component["catalogSearchTerm"].set(term);
+      return component.catalogMatches();
+    }
+
+    beforeEach(() => {
+      spyOn(component, "isCatalogoOrder").and.returnValue(false);
+      spyOn(component["suppliers"], "getById").and.returnValue({ display_name: "Óxido" } as any);
+      component.newItemSource.set("catalogo");
+      component["catalogRows"].set([
+        { normalized_id: "new", created_at: "2026-09-09", listing: {
+          title: "Abrigo", items: [{ variant_name: "CH", sku: "BM-100", colors: ["verde"] }],
+        } },
+        { normalized_id: "old", supplier_id: "ox", created_at: "2023-06-06", listing: {
+          title: "Abrigo con botones", category_hint: "Abrigos", supplierSku: "MK-381",
+          items: [
+            { variant_name: "CH", sku: "BM-777-CH", color: "rojo", stock_state: "in_stock" },
+            { variant_name: "M", sku: "BM-777-M", color_stock: [
+              { color_name: "vino", stock_state: "in_stock" },
+              { color_name: "negro", stock_state: "out_of_stock" },
+            ] },
+          ],
+        } },
+      ] as unknown as NormalizedListingDoc[]);
+    });
+
+    it("encuentra el SKU de una variante antigua y el código de proveedor sin guiones", () => {
+      expect(search("bm777m").map(c => c.variant.variant_name)).toEqual(["M"]);
+      expect(search("MK381").map(c => c.doc.normalized_id)).toEqual(["old"]);
+      expect(search("oxido").map(c => c.doc.normalized_id)).toEqual(["old"]);
+    });
+
+    it("no sustituye un color agotado por otro al filtrar por disponibilidad", () => {
+      const [match] = search("abrigo negro M");
+      expect([match.variant.variant_name, match.color, match.stock]).toEqual(["M", "negro", "Agotado"]);
+      component.setCatalogFilter("stock", "Disponible");
+      expect(search("abrigo negro M")).toEqual([]);
+      expect(search("abrigo vino M")[0].color).toBe("vino");
+    });
+
+    it("combina filtros, conserva el formato antiguo y limpia al cerrar", () => {
+      component.setCatalogFilter("supplier", "ox");
+      component.setCatalogFilter("category", "Abrigos");
+      component.setCatalogFilter("year", "2023");
+      expect(search("abrigo rojo")[0].color).toBe("rojo");
+      expect(component.catalogFilterCount()).toBe(3);
+      component.closeAddItemModal();
+      expect(component.catalogFilterCount()).toBe(0);
+      expect(search("abrigo")[0].stock).toBe("Sin confirmar");
+    });
+  });
+
   describe("Inventario al cambiar de pestaña", () => {
     beforeEach(() => {
       spyOn(component, "orderBusinessId").and.returnValue("bm");
