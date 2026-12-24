@@ -180,3 +180,33 @@
 .packages .package > .btn[aria-busy="true"] {
   cursor: progress;
 }
+
+/* Búsqueda local de publicaciones BM */
+.bm-tools, .bm-match { min-width: 0; color: #17243b; text-align: left; }
+.bm-toolbar, .bm-choice { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; justify-content: space-between; }
+.bm-toolbar { margin: 6px 0; font-size: 13px; color: #52637b; }
+.bm-toolbar button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px;
+  background: #edf4ff; border: 1px solid #cedffd; border-radius: 12px;
+  padding: 0 12px; color: #204faf; font-size: 14px; font-weight: 650;
+}
+.bm-toolbar .bm-reset { background: transparent; border-color: transparent; padding: 0 4px; }
+.bm-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(125px,100%),1fr)); gap: 8px; margin: 8px 0 12px; }
+.bm-fields label { min-width: 0; font-size: 13px; color: #354763; font-weight: 600; }
+.bm-fields select { display: block; width: 100%; min-width: 0; margin-top: 4px; padding: 6px; min-height: 44px; border-radius: 10px; border: 1px solid #bfcce0; background: white; font-size: 16px; color: #18243c; }
+.bm-found { font-size: 14px; font-weight: 700; }
+.bm-tools small { display: block; color: #52637b; font-size: 12px; line-height: 1.4; margin-top: 3px; }
+.sheet-add-item-ios .bm-row { align-items: flex-start; background: white; border: 1px solid #dae3ef; border-radius: 14px; padding: 9px; }
+.sheet-add-item-ios .bm-row .listbox-thumb-btn { min-width: 0; min-height: 0; flex: 0 0 54px; padding: 0; overflow: hidden; }
+.sheet-add-item-ios .bm-row .listbox-option { padding: 0 2px; border: 0; align-self: stretch; }
+.bm-match { display: grid; flex: 1; gap: 4px; overflow-wrap: anywhere; white-space: normal; line-height: 1.3; font-size: 13px; }
+.bm-match strong { font-size: 15px; letter-spacing: -.015em; }
+.bm-vendor, .bm-code { font-size: 12px; color: #50617a; }
+.bm-choice { margin-top: 2px; color: #384c66; }
+.bm-state { padding: 3px 7px; border-radius: 7px; font-size: 12px; background: #f1f4f8; font-weight: 600; }
+.bm-state.ready { background: #e2f6ed; color: #12633e; }
+.bm-state.empty { background: #ffeaec; color: #9c2436; }
+.bm-icon { flex: none; vertical-align: middle; }
+@media(max-width: 370px) {
+  .source-toggle .bm-icon { display: none; }
+}

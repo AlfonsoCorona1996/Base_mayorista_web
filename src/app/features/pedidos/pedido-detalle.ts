@@ -970,62 +970,124 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     this.catalogLocalSearchActive()
     && this.compactSearchText(this.newItemSearch()) !== this.compactSearchText(this.catalogSearchTerm()),
   );
-  /** Texto normalizado por publicación, calculado una vez por carga del catálogo. */
-  private catalogSearchIndex = computed(() => this.catalogRows().map((doc) => {
-    const listing: any = doc.listing || { items: [] };
-    const title = this.compactSearchText(listing.title || "");
-    const cat = this.compactSearchText(listing.category_hint || "");
-    const docBlob = this.compactSearchText([title, cat, ...this.getListingSemanticValues(listing)].join(" "));
-    const variants = (listing.items || []).map((v: any) => {
-      const colors: string[] = this.getVariantColors(v);
-      return { v, colors, blob: this.compactSearchText([docBlob, v.variant_name || "", colors.join(" ")].join(" ")) };
+  readonly catalogFiltersOpen = signal(false);
+  readonly catalogFilters = signal({ supplier: "", category: "", year: "", stock: "" });
+  readonly catalogAtLimit = computed(() => this.catalogRows().length >= 12000);
+  readonly catalogFilterCount = computed(() => Object.values(this.catalogFilters()).filter(Boolean).length);
+
+  setCatalogFilter(key: keyof ReturnType<typeof this.catalogFilters>, value: string): void {
+    this.catalogFilters.update(previous => ({ ...previous, [key]: value }));
+    this.searchVisibleLimit.set(SEARCH_RESULTS_PAGE);
+  }
+
+  clearCatalogFilters(): void {
+    this.catalogFilters.set({ supplier: "", category: "", year: "", stock: "" });
+    this.searchVisibleLimit.set(SEARCH_RESULTS_PAGE);
+  }
+
+  private catalogCode(value: string | undefined | null): string {
+    return this.compactSearchText(value || "").replace(/ /g, "");
+  }
+
+  private catalogSearchIndex = computed(() => {
+    const names = new Map<string, string>();
+    return this.catalogRows().map(doc => {
+      const listing = doc.listing;
+      const supplier = doc.supplier_id || "";
+      if (!names.has(supplier)) {
+        names.set(supplier, supplier && this.suppliers.getById(supplier)?.display_name || "Sin proveedor identificado");
+      }
+      const vendor = names.get(supplier)!;
+      const title = this.compactSearchText(listing?.title || "");
+      const category = listing?.category_hint?.trim() || "";
+      const date = this.toDate(doc.created_at);
+      const year = date && Number.isFinite(date.getTime()) ? String(date.getFullYear()) : "Sin fecha";
+      const supplierCode = this.catalogCode(listing?.supplierSku);
+      const docBlob = this.compactSearchText([title, category, supplier ? vendor : "",
+        ...this.getListingSemanticValues(listing), ...(listing?.attributes || []).map(a => a.value)].join(" "));
+      const variants = (listing?.items || []).map(v => ({
+        v, colors: this.getVariantColors(v).map(color => ({ color, term: this.compactSearchText(color) })),
+        size: this.compactSearchText(v.variant_name || ""), sku: this.catalogCode(v.sku),
+        base: this.compactSearchText([v.variant_name, v.sku].join(" ")),
+      }));
+      return { doc, title, docBlob, variants, supplier, supplierCode, vendor, category, year };
     });
-    return { doc, title, docBlob, variants: variants as Array<{ v: any; colors: string[]; blob: string }> };
-  }));
-  /** Todas las coincidencias del catálogo BM, ordenadas por relevancia. */
+  });
+
+  readonly catalogFacets = computed(() => {
+    const categories = new Set<string>();
+    const years = new Set<string>();
+    const suppliers = new Map<string, string>();
+    for (const row of this.catalogSearchIndex()) {
+      if (row.category) categories.add(row.category);
+      years.add(row.year);
+      if (row.supplier) suppliers.set(row.supplier, row.vendor);
+    }
+    return {
+      categories: [...categories].sort((a, b) => a.localeCompare(b, "es")),
+      years: [...years].sort((a, b) => b.localeCompare(a)),
+      suppliers: [...suppliers].sort((a, b) => a[1].localeCompare(b[1], "es")),
+    };
+  });
+
+  private catalogAvailability(v: any, color: string): string {
+    const state = v.color_stock?.find((c: any) => c.color_name === color)?.stock_state
+      ?? (v.color_stock?.length && color ? null : v.stock_state);
+    if (state === "out_of_stock") return "Agotado";
+    if (state === "last_pair") return "Último par";
+    if (state === "in_stock") return "Disponible";
+    return "Sin confirmar";
+  }
+
   readonly catalogMatches = computed(() => {
-    if (!this.catalogLocalSearchActive()) return [];
+    if (!this.catalogLocalSearchActive() || this.catalogLocalSearchPending()) return [];
     const query = this.catalogSearchTerm();
     const terms = this.buildCatalogSearchTerms(query);
-    if (terms.length === 0) return [];
+    if (!terms.length) return [];
     const tokens = this.catalogQueryTokens(query);
+    const words = new Set(this.compactSearchText(query).split(" "));
     const phrase = this.compactSearchText(query);
-    const matches: { doc: NormalizedListingDoc; variant: any; color: string; image: string | null; score: number }[] = [];
-    for (const entry of this.catalogSearchIndex()) {
-      const { doc, title, docBlob } = entry;
-      const variants = entry.variants.map((row: { v: any }) => row.v);
-      let matched = false;
+    const sku = this.catalogCode(query);
+    const filter = this.catalogFilters();
+    const rows = this.catalogSearchIndex();
+    const exactCode = rows.some(r => r.supplierCode === sku || r.variants.some(v => v.sku === sku));
+    const matches = [];
+    for (const entry of rows) {
+      const { doc, title, docBlob, vendor } = entry;
+      if ((filter.year && entry.year !== filter.year) ||
+          (filter.supplier && entry.supplier !== filter.supplier) ||
+          (filter.category && entry.category !== filter.category)) continue;
+      let best: { variant: NormalizedListingDoc["listing"]["items"][number]; color: string;
+        score: number; stock: string } | undefined;
+      const common = this.catalogBlobMatches(docBlob, terms);
+      const requestedSize = !exactCode && entry.variants.some(r => r.size && words.has(r.size));
+      const requestedColor = !exactCode && entry.variants.some(r => r.colors.some(c => words.has(c.term)));
       for (const row of entry.variants) {
-        const v = row.v;
-        const colors: string[] = row.colors;
-        const blob = row.blob;
-        if (!this.catalogBlobMatches(blob, terms)) continue;
-        const colorHit = colors.find((c) => this.catalogBlobMatches(this.compactSearchText(c), terms)) || colors[0] || "";
-        const colorImage = this.resolveColorImage(doc, colorHit);
-        const image = colorImage || v?.image_url || doc.cover_images?.[0] || doc.preview_image_url || null;
-        matches.push({ doc, variant: v, color: colorHit, image, score: this.scoreCatalogMatch(title, blob, tokens, phrase) });
-        matched = true;
-        break; // first variant hit is enough per doc for now
+        if (exactCode && entry.supplierCode !== sku && row.sku !== sku) continue;
+        if (requestedSize && !words.has(row.size)) continue;
+        for (const { color, term } of row.colors.length ? row.colors : [{ color: "", term: "" }]) {
+          if (requestedColor && !words.has(term)) continue;
+          const option = row.base + " " + term;
+          if (!exactCode && !common && !this.catalogBlobMatches(option, terms)) continue;
+          const stock = this.catalogAvailability(row.v, color);
+          if (filter.stock && stock !== filter.stock) continue;
+          const blob = docBlob + " " + option;
+          const score = (row.sku === sku ? 500 : 0) + (title === phrase ? 200 : 0)
+            + (tokens.length && tokens.every(t => blob.includes(t)) ? 100 : 0)
+            + this.scoreCatalogMatch(title, blob, tokens, phrase)
+            + Number(words.has(row.size)) + Number(words.has(term));
+          if (!best || score > best.score) best = { variant: row.v, color, score, stock };
+        }
       }
-
-      if (matched || !this.catalogBlobMatches(docBlob, terms)) continue;
-      const fallbackVariant = variants[0] || null;
-      if (!fallbackVariant) continue;
-      const fallbackColors = this.getVariantColors(fallbackVariant);
-      const fallbackColor = fallbackColors.find((c) => this.catalogBlobMatches(this.compactSearchText(c), terms)) || fallbackColors[0] || "";
-      const fallbackColorImage = this.resolveColorImage(doc, fallbackColor);
-      const fallbackImage = fallbackColorImage || fallbackVariant?.image_url || doc.cover_images?.[0] || doc.preview_image_url || null;
-      matches.push({ doc, variant: fallbackVariant, color: fallbackColor, image: fallbackImage, score: this.scoreCatalogMatch(title, docBlob, tokens, phrase) });
+      if (best) matches.push({ ...best, doc, vendor, time: this.toMillis(doc.created_at) });
     }
-    // Ordenar por relevancia y no por fecha. Con un termino generico como "playera"
-    // hay decenas de coincidencias, y el corte a 6 dejaba fuera al producto que
-    // coincidia en todas las palabras.
-    return matches
-      .map((match, index) => ({ match, index }))
-      .sort((left, right) => (right.match.score - left.match.score) || (left.index - right.index))
-      .map((entry) => entry.match);
+    return matches.sort((a, b) => b.score - a.score || b.time - a.time);
   });
-  catalogSuggestions = computed(() => this.catalogMatches().slice(0, this.searchVisibleLimit()));
+
+  readonly catalogSuggestions = computed(() => this.catalogMatches().slice(0, this.searchVisibleLimit()).map(m => ({
+    ...m, date: this.dateShort(m.doc.created_at),
+    image: this.resolveColorImage(m.doc, m.color) || m.variant.image_url || m.doc.cover_images?.[0] || m.doc.preview_image_url || null,
+  })));
 
   showMoreSearchResults(): void {
     this.searchVisibleLimit.update((current) => current + SEARCH_RESULTS_PAGE);
@@ -5514,6 +5576,8 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
   }
 
   private resetAddItemForm() {
+    this.clearCatalogFilters();
+    this.catalogFiltersOpen.set(false);
     if (this.catalogSearchTimer) clearTimeout(this.catalogSearchTimer);
     this.catalogSearchTimer = null;
     this.catalogSearchTerm.set("");
@@ -10697,7 +10761,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     const fromColorStock = (variant?.color_stock || []).map((entry: any) => entry?.color_name);
     const fromColorNames = Array.isArray(variant?.color_names) ? variant.color_names : [];
     const fromLegacy = Array.isArray(variant?.colors) ? variant.colors : [];
-    const all = [...fromColorStock, ...fromColorNames, ...fromLegacy]
+    const all = [...fromColorStock, ...fromColorNames, ...fromLegacy, variant?.color]
       .map((value) => (typeof value === "string" ? value.trim() : ""))
       .filter(Boolean);
     return Array.from(new Set(all));
