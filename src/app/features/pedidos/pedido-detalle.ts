@@ -5339,9 +5339,13 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
           }),
         this.manualHistory.load(orderBusiness),
       ];
-      if (orderBusiness === "bm") {
+      // Una edición de BM necesita las variantes aunque todavía no haya búsqueda.
+      const target = this.editTargetItem();
+      const needsVariants = target?.source === "catalogo" && target.product_id
+        && target.product_ref_type !== "catalog_product";
+      if (orderBusiness === "bm" && (needsVariants || this.catalogLocalSearchActive())) {
         tasks.push(this.loadAddItemCatalog());
-      } else {
+      } else if (orderBusiness !== "bm") {
         this.catalogRows.set([]);
         this.catalogLoaded.set(true);
       }
@@ -5510,6 +5514,9 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
   }
 
   private resetAddItemForm() {
+    if (this.catalogSearchTimer) clearTimeout(this.catalogSearchTimer);
+    this.catalogSearchTimer = null;
+    this.catalogSearchTerm.set("");
     if (this.catalogProductSearchTimer) {
       clearTimeout(this.catalogProductSearchTimer);
       this.catalogProductSearchTimer = null;
@@ -5602,7 +5609,11 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     if (this.catalogSearchTimer) clearTimeout(this.catalogSearchTimer);
     this.catalogSearchTimer = setTimeout(() => {
       this.catalogSearchTimer = null;
+      if (this.newItemSearch() !== value) return;
       this.catalogSearchTerm.set(value);
+      if (this.addItemModalOpen() && this.catalogLocalSearchActive()) {
+        void this.loadAddItemCatalog().catch(() => undefined);
+      }
     }, CATALOG_LOCAL_SEARCH_DEBOUNCE_MS);
     if ((!this.isCatalogoOrder() && !this.crossBusinessCatalogMode()) || this.newItemSource() !== "catalogo") return;
     if (this.catalogProductSearchTimer) clearTimeout(this.catalogProductSearchTimer);

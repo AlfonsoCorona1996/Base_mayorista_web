@@ -171,7 +171,8 @@ export class NormalizedListingsService {
     const inFlight = this.allValidatedInFlight.get(scope);
     if (inFlight) return inFlight;
 
-    const request = (async () => {
+    let request!: Promise<NormalizedListingDoc[]>;
+    request = (async () => {
       const seen = new Set<string>();
       const rows: NormalizedListingDoc[] = [];
       let cursor: QueryDocumentSnapshot<DocumentData> | null | undefined;
@@ -181,6 +182,9 @@ export class NormalizedListingsService {
           this.listValidatedForBusiness(scope, cursor),
           NormalizedListingsService.ALL_VALIDATED_PAGE_TIMEOUT_MS,
         );
+        // Una validación durante la consulta invalida también las páginas ya recibidas.
+        // Compartir la nueva lectura impide mezclar versiones o repoblar la caché anterior.
+        if (this.allValidatedInFlight.get(scope) !== request) return this.loadAllValidated(scope);
         for (const row of result.docs) {
           if (!row?.normalized_id || seen.has(row.normalized_id)) continue;
           seen.add(row.normalized_id);
@@ -195,7 +199,7 @@ export class NormalizedListingsService {
       this.allValidatedCache.set(scope, { rows, at: Date.now() });
       return rows;
     })().finally(() => {
-      this.allValidatedInFlight.delete(scope);
+      if (this.allValidatedInFlight.get(scope) === request) this.allValidatedInFlight.delete(scope);
     });
 
     this.allValidatedInFlight.set(scope, request);
@@ -206,9 +210,12 @@ export class NormalizedListingsService {
   invalidateAllValidated(businessId?: BusinessId): void {
     if (!businessId) {
       this.allValidatedCache.clear();
+      this.allValidatedInFlight.clear();
       return;
     }
-    this.allValidatedCache.delete(normalizeBusinessId(businessId));
+    const scope = normalizeBusinessId(businessId);
+    this.allValidatedCache.delete(scope);
+    this.allValidatedInFlight.delete(scope);
   }
 
   private withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
