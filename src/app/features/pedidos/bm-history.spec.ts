@@ -11,6 +11,29 @@ const reply = (ids: string[], next: string | null = null) => new Response(JSON.s
 }));
 
 describe("HistoryPager de BM", () => {
+  it("usa las fichas recibidas sin releerlas y respeta el orden del índice", async () => {
+    const ids = ["b", "draft", "missing", "other", "a"];
+    const docs = await Promise.all(["a", "other", "draft", "b"].map(doc));
+    const pager = new HistoryPager(async id => { fail("lectura redundante"); return doc(id); },
+      async url => {
+        expect(String(url)).toContain("include=docs");
+        return new Response(JSON.stringify({ ...await reply(ids).json(), docs }));
+      });
+    await pager.load("abrigo", filters);
+    expect(pager.page()?.docs.map(d => d.normalized_id)).toEqual(["b", "a"]);
+    expect(pager.message()).toContain("omitieron");
+  });
+  it("rechaza fichas duplicadas o que no pertenecen a la página", async () => {
+    for (const keys of [["a", "a"], ["c"]]) {
+      const docs = await Promise.all(keys.map(doc));
+      const pager = new HistoryPager(doc, async () => new Response(JSON.stringify({
+        ...await reply(["a", "b"]).json(), docs,
+      })));
+      await pager.load("abrigo", filters);
+      expect(pager.page()).toBeNull();
+      expect(pager.fallback()).toEqual([]);
+    }
+  });
   it("descarta cambios de negocio y validación", async () => {
     const pager = new HistoryPager(doc, async () => reply(["good", "draft", "other"]));
     await pager.load("abrigo", filters);

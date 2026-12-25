@@ -103,7 +103,8 @@ async function run(browser, version, n, slow = false) {
   const b = await start();
   try {
     for (const n of process.argv.includes('--slow-only') ? [-2] : [1, 2, 4, -2]) {
-      for (const version of n === 1 || n === 4 ? [0, 1] : [1, 0]) {
+      const versions = process.argv.includes('--candidate-only') ? [1] : (n === 1 || n === 4 ? [0, 1] : [1, 0]);
+      for (const version of versions) {
         try {
           await run(b, version, Math.abs(n), n < 0);
         } catch (e) {
