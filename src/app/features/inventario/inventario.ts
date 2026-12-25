@@ -4,7 +4,7 @@ import { FormsModule } from "@angular/forms";
 import { RouterLink } from "@angular/router";
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import { CategoriesService, Category } from "../../core/categories.service";
-import { STORAGE } from "../../core/firebase.providers";
+import { STORAGE } from "../../core/firebase-storage";
 import { InventoryItem, InventoryReservation, InventoryService } from "../../core/inventory.service";
 import { OrdersService } from "../../core/orders.service";
 import { SuppliersService } from "../../core/suppliers.service";

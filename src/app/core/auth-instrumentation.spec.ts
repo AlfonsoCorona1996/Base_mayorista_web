@@ -82,6 +82,22 @@ describe("FIX 01 - la instrumentación no cambia autenticación", () => {
       expect(c).toBe(a);
     });
 
+    it("una respuesta invalidada no reemplaza la sesión ni cancela la petición nueva", async () => {
+      let finish!: (data: unknown) => void;
+      let next!: (data: unknown) => void;
+      fetch.and.returnValues(new Promise(r => finish = r), new Promise(r => next = r));
+      const first = service.getSessionBootstrap();
+      service.invalidateSessionBootstrap();
+      const second = service.getSessionBootstrap();
+      finish({ user });
+      await first;
+      const third = service.getSessionBootstrap();
+      next({ user: { ...user, uid: "u2" } });
+      expect((await second).uid).toBe("u2");
+      expect((await third).uid).toBe("u2");
+      expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
     it("propaga el error a todos los que esperaban y el siguiente intento vuelve a pedir", async () => {
       fetch.and.rejectWith(new Error("503"));
       const results = await Promise.allSettled([service.getSessionBootstrap(), service.getSessionBootstrap()]);

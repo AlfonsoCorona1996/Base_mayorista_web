@@ -1,7 +1,7 @@
 import { normalizeUserGender, UserGender } from "../core/user-gender";
 import { Injectable, inject } from "@angular/core";
 import { HttpClient, HttpErrorResponse } from "@angular/common/http";
-import { catchError, lastValueFrom, throwError } from "rxjs";
+import { catchError, lastValueFrom, throwError, timeout } from "rxjs";
 import { FIREBASE_AUTH } from "../core/firebase.providers";
 import {
   BusinessMembershipsMap,
@@ -354,11 +354,16 @@ export class UserAdminApiService {
       return cached.value;
     }
     if (this.sessionBootstrapPromise) return this.measureBootstrap(this.sessionBootstrapPromise, startedAt, "shared");
-    this.sessionBootstrapPromise = this.fetchSessionBootstrap();
+    const pending = this.fetchSessionBootstrap();
+    this.sessionBootstrapPromise = pending;
     try {
-      return await this.measureBootstrap(this.sessionBootstrapPromise, startedAt, "network");
+      const value = await this.measureBootstrap(pending, startedAt, "network");
+      if (this.sessionBootstrapPromise === pending) {
+        this.sessionBootstrapCache = { value, at: Date.now() };
+      }
+      return value;
     } finally {
-      this.sessionBootstrapPromise = null;
+      if (this.sessionBootstrapPromise === pending) this.sessionBootstrapPromise = null;
     }
   }
 
@@ -424,7 +429,6 @@ export class UserAdminApiService {
       });
     }
 
-    this.sessionBootstrapCache = { value: bootstrap, at: Date.now() };
     return bootstrap;
   }
 
@@ -497,7 +501,9 @@ export class UserAdminApiService {
         : this.http.post(url, init.body, { responseType: "text", observe: "response" });
 
     try {
-      const response = await lastValueFrom(obs);
+      // Límite total para token, red y reintentos de la lectura inicial de sesión.
+      const response = await lastValueFrom(path === "/admin/users/session/bootstrap"
+        ? obs.pipe(timeout({ first: 12_000 })) : obs);
       const text = response.body ?? "";
 
       let parsed = {} as { ok?: boolean } & T;
