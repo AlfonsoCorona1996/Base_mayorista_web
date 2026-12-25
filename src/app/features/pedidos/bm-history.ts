@@ -49,27 +49,43 @@ export class HistoryPager {
     const timeout = setTimeout(() => controller.abort(), 5000);
     let forbidden = false;
     try {
-      const params = new URLSearchParams({ q, ...filters, cursor });
+      const params = new URLSearchParams({ q, ...filters, cursor, include: "docs" });
       const response = await this.request("/__lab/bm-history?" + params, { signal: controller.signal, cache: "no-store" });
       forbidden = response.status === 401 || response.status === 403;
       if (!response.ok) throw new Error("history");
-      const {ids, next, facets} = await response.json();
+      const {ids, next, facets, docs: included} = await response.json();
       if (!strings(ids) || ids.length > 20 || ids.some(id => !id || id.includes("/")) ||
           new Set(ids).size !== ids.length || !(next === null || (typeof next === "string" && next.length)) ||
           !strings(facets?.years) || !strings(facets.categories) || !Array.isArray(facets.suppliers) ||
           !facets.suppliers.every((v: unknown) => strings(v) && v.length === 2)) throw new Error("page");
       if (this.pending !== controller) return;
-      const docs = await Promise.race([
-        Promise.all(ids.map(this.read)),
-        new Promise<never>((_, reject) => {
-          if (controller.signal.aborted) reject(new Error("timeout"));
-          else controller.signal.addEventListener("abort", () => reject(new Error("timeout")), {once: true});
-        }),
-      ]);
+      // El adaptador 18G ya verificó las fichas contra el emulador.
+      // Aceptar también la respuesta de solo identificadores de 18E.
+      let docs: NormalizedListingDoc[];
+      if (included !== undefined) {
+        if (!Array.isArray(included) || included.length > ids.length) throw new Error("docs");
+        const byId = new Map<string, NormalizedListingDoc>();
+        for (const d of included) {
+          if (!ids.includes(d?.normalized_id) || byId.has(d.normalized_id)) throw new Error("id");
+          byId.set(d.normalized_id, d);
+        }
+        docs = ids.flatMap(id => {
+          const d = byId.get(id);
+          return d ? [d] : [];
+        });
+      } else {
+        docs = await Promise.race([
+          Promise.all(ids.map(this.read)).then(rows => rows.filter((d, i) => d.normalized_id === ids[i])),
+          new Promise<never>((_, reject) => {
+            if (controller.signal.aborted) reject(new Error("timeout"));
+            else controller.signal.addEventListener("abort", () => reject(new Error("timeout")), {once: true});
+          }),
+        ]);
+      }
       if (this.pending !== controller) return;
-      const valid = docs.filter((d, i) => d.normalized_id === ids[i] && d.business_id === "bm"
+      const valid = docs.filter(d => d.business_id === "bm"
         && d.workflow?.status === "validated" && Array.isArray(d.listing?.items));
-      if (valid.length !== docs.length) this.message.set("Se omitieron fichas que ya no están validadas para BM.");
+      if (valid.length !== ids.length) this.message.set("Se omitieron fichas que ya no están validadas para BM.");
       this.cursors[number - 1] = cursor;
       this.number.set(number);
       this.page.set({docs: valid, next, facets});
