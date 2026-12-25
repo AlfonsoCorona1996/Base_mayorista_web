@@ -1,6 +1,6 @@
 import { SwUpdate } from "@angular/service-worker";
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { App } from './app';
 
 describe('App', () => {
@@ -41,5 +41,42 @@ describe('App', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     // La raíz solo enruta: no tiene contenido propio que verificar.
     expect(compiled.querySelector('router-outlet')).not.toBeNull();
+  });
+});
+
+describe("FIX 19 · recuperación al iniciar", () => {
+  let shell: HTMLElement;
+  let notice: HTMLElement;
+  beforeEach(() => {
+    shell = document.createElement("div");
+    shell.id = "app-shell-skeleton";
+    notice = document.createElement("section");
+    notice.id = "boot-recovery";
+    notice.hidden = true;
+    notice.append(document.createElement("p"));
+    document.body.append(shell, notice);
+  });
+  afterEach(() => { shell.remove(); notice.remove(); });
+
+  it("mantiene el reintento visible cuando falla el guard inicial", async () => {
+    TestBed.configureTestingModule({providers: [provideRouter([
+      { path: "fail", component: App, canActivate: [() => { throw new Error("simulado"); }] },
+    ])]});
+    TestBed.createComponent(App);
+    await expectAsync(TestBed.inject(Router).navigateByUrl("/fail")).toBeRejected();
+    expect(notice.hidden).toBeFalse();
+    expect(notice.textContent).toContain("No se pudo abrir");
+    expect(shell.classList.contains("is-leaving")).toBeFalse();
+  });
+
+  it("retira el aviso cuando termina una navegación con redirección", async () => {
+    TestBed.configureTestingModule({providers: [provideRouter([
+      { path: "start", component: App, canActivate: [() => TestBed.inject(Router).parseUrl("/ok")] },
+      { path: "ok", children: [] },
+    ])]});
+    TestBed.createComponent(App);
+    await TestBed.inject(Router).navigateByUrl("/start");
+    expect(notice.isConnected).toBeFalse();
+    expect(shell.classList.contains("is-leaving")).toBeTrue();
   });
 });

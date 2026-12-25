@@ -21,8 +21,7 @@ import {
   updateDoc,
   where,
 } from "firebase/firestore";
-import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
-import { FIREBASE_AUTH, STORAGE } from "./firebase.providers";
+import { FIREBASE_AUTH } from "./firebase.providers";
 import { SupplierOperationsService } from "./supplier-operations.service";
 import { ulid } from "ulid";
 import { BusinessScopeService } from "./business-scope.service";
@@ -2167,6 +2166,7 @@ export class OrdersService {
 
   async uploadIncidentEvidence(orderId: string, incidentId: string, file: File, actor = "admin"): Promise<string> {
     const path = `incidents/${orderId}/${incidentId}/photo-${Date.now()}.jpg`;
+    const { STORAGE, ref, uploadBytes, getDownloadURL } = await import("./firebase-storage");
     const storageRef = ref(STORAGE, path);
     await uploadBytes(storageRef, file);
     const url = await getDownloadURL(storageRef);
@@ -2193,6 +2193,7 @@ export class OrdersService {
 
   async uploadOrderItemImage(orderId: string, itemId: string, file: File, actor = "admin"): Promise<string> {
     const path = `orders/${orderId}/items/${itemId}/photo-${Date.now()}.jpg`;
+    const { STORAGE, ref, uploadBytes, getDownloadURL } = await import("./firebase-storage");
     const storageEntry = ref(STORAGE, path);
     await uploadBytes(storageEntry, file);
     const url = await getDownloadURL(storageEntry);
@@ -2241,6 +2242,7 @@ export class OrdersService {
   async uploadOrderItemDraftImage(orderId: string, itemId: string, file: File): Promise<string> {
     const extension = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
     const path = `orders/${orderId}/items/${itemId}/draft-${Date.now()}.${extension}`;
+    const { STORAGE, ref, uploadBytes, getDownloadURL } = await import("./firebase-storage");
     const storageEntry = ref(STORAGE, path);
     await uploadBytes(storageEntry, file, { contentType: file.type || "image/jpeg" });
     return getDownloadURL(storageEntry);

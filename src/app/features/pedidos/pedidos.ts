@@ -16,7 +16,7 @@ import { ActionChecklist, PrimaryAction, getActionChecklist, getPrimaryAction } 
 import { resolveSalesNoteDiscountPct, SalesNoteRenderRow, SalesNoteRenderService } from "./sales-note-render.service";
 import { BusinessScopeService } from "../../core/business-scope.service";
 import { BusinessId, normalizeBusinessId } from "../../core/rbac.constants";
-import { STORAGE } from "../../core/firebase.providers";
+import { STORAGE } from "../../core/firebase-storage";
 import { calculateOrderFinancials, netItemQty } from "../../core/order-financials";
 import { CustomerFollowupsService } from "../../core/customer-followups.service";
 import { Shipment, ShipmentBusinessSummary, ShipmentItem, ShipmentsService } from "../../core/shipments.service";

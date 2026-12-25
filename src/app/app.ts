@@ -1,7 +1,7 @@
 import { exhaustMap, fromEvent, throttleTime } from 'rxjs';
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { Component, signal, ChangeDetectionStrategy, inject } from '@angular/core';
-import { NavigationCancel, NavigationEnd, NavigationError, Router, RouterOutlet } from '@angular/router';
+import { NavigationCancel, NavigationCancellationCode, NavigationEnd, NavigationError, Router, RouterOutlet } from '@angular/router';
 import { SwUpdate } from '@angular/service-worker';
 import { filter, take } from 'rxjs';
 import { PerfMetricsService } from "./core/perf-metrics.service";
@@ -30,11 +30,22 @@ export class App {
     this.router.events
       .pipe(
         filter((event): event is NavigationEnd | NavigationCancel | NavigationError =>
-          event instanceof NavigationEnd || event instanceof NavigationCancel || event instanceof NavigationError),
+          event instanceof NavigationEnd || event instanceof NavigationError ||
+          (event instanceof NavigationCancel && event.code !== NavigationCancellationCode.Redirect &&
+            event.code !== NavigationCancellationCode.SupersededByNewNavigation)),
         take(1),
       )
       .subscribe(event => {
-        this.dismissBootSkeleton();
+        if (event instanceof NavigationEnd) {
+          this.dismissBootSkeleton();
+        } else {
+          const notice = document.getElementById("boot-recovery");
+          if (notice) {
+            notice.hidden = false;
+            const message = notice.querySelector("p");
+            if (message) message.textContent = "No se pudo abrir la página. Comprueba tu conexión e inténtalo de nuevo.";
+          }
+        }
         perf.record("boot_navigation_ms", bootStart, { result: event instanceof NavigationEnd ? "success" : "error" });
       });
   }
@@ -53,9 +64,9 @@ export class App {
     ).subscribe();
   }
 
-  /** Retira la pantalla de arranque estática (ver index.html) una vez que la
-   * primera navegación real terminó, sin importar si fue con éxito o no. */
+  /** Retira el esqueleto al completar la navegación, incluidas las redirecciones. */
   private dismissBootSkeleton(): void {
+    document.getElementById('boot-recovery')?.remove();
     const el = document.getElementById('app-shell-skeleton');
     if (!el) return;
     el.classList.add('is-leaving');

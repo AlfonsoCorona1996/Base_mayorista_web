@@ -83,7 +83,7 @@ export class AuthService {
     }
     if (this.accessCheckPromise) return this.accessCheckPromise;
 
-    this.accessCheckPromise = (async () => {
+    const pending = (async () => {
       const boot = await this.userAdminApi.getSessionBootstrap();
       const value: AccessStatus = {
         uid: boot.uid || u.uid,
@@ -92,14 +92,18 @@ export class AuthService {
         invitePending: Boolean(boot.invitePending),
         mustChangePassword: Boolean(boot.mustChangePassword),
       };
-      this.accessCheckCache = { uid: u.uid, value, at: Date.now() };
       return value;
     })();
 
+    this.accessCheckPromise = pending;
     try {
-      return await this.accessCheckPromise;
+      const value = await pending;
+      if (this.accessCheckPromise === pending) {
+        this.accessCheckCache = { uid: u.uid, value, at: Date.now() };
+      }
+      return value;
     } finally {
-      this.accessCheckPromise = null;
+      if (this.accessCheckPromise === pending) this.accessCheckPromise = null;
     }
   }
 
