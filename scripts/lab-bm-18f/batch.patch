@@ -1,0 +1,165 @@
+diff --git a/src/app/core/normalized-listings.service.ts b/src/app/core/normalized-listings.service.ts
+index 75e6745..1186239 100644
+--- a/src/app/core/normalized-listings.service.ts
++++ b/src/app/core/normalized-listings.service.ts
+@@ -3,6 +3,7 @@ import { Injectable, computed, inject, signal } from "@angular/core";
+ import { FIRESTORE } from "./firebase.providers";
+ import {
+   collection,
++  documentId,
+   query,
+   where,
+   orderBy,
+@@ -226,6 +227,21 @@ export class NormalizedListingsService {
+     return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+   }
+
++  async historyBatchForLab(ids: string[]): Promise<NormalizedListingDoc[]> {
++    if (!ids.length || !this.businessScope.availableBusinessIds().includes("bm")) return [];
++    if (ids.length > 20) throw new Error("Página de historial demasiado grande");
++    const snapshot = await getDocs(query(
++      this.colRef,
++      where("business_id", "==", "bm"),
++      where("workflow.status", "==", "validated"),
++      where(documentId(), "in", ids),
++    ));
++    return snapshot.docs.flatMap(entry => {
++      const data = entry.data() as NormalizedListingDoc;
++      return entry.id === data.normalized_id ? [data] : [];
++    });
++  }
++
+   async recentBmForLab(): Promise<NormalizedListingDoc[]> {
+     if (!this.businessScope.availableBusinessIds().includes("bm")) return [];
+     const result = await this.withTimeout(this.listValidatedForBusiness("bm", null, 100), 5000);
+diff --git a/src/app/features/pedidos/bm-history.spec.ts b/src/app/features/pedidos/bm-history.spec.ts
+index 1f51b62..783ae3d 100644
+--- a/src/app/features/pedidos/bm-history.spec.ts
++++ b/src/app/features/pedidos/bm-history.spec.ts
+@@ -6,19 +6,36 @@ const doc = async (id: string) => ({
+   normalized_id: id, business_id: id === "other" ? "catalogo" : "bm",
+   workflow: { status: id === "draft" ? "draft" : "validated" }, listing: { items: [] },
+ } as unknown as NormalizedListingDoc);
++const read = (ids: string[]) => Promise.all(ids.map(doc));
+ const reply = (ids: string[], next: string | null = null) => new Response(JSON.stringify({
+   ids, next, facets: { suppliers: [], years: [], categories: [] },
+ }));
+
+ describe("HistoryPager de BM", () => {
++  it("pide una página en un lote y conserva la relevancia aunque falte una ficha", async () => {
++    const calls: string[][] = [];
++    const pager = new HistoryPager(async ids => {
++      calls.push(ids);
++      return read(["a", "extra", "b"]);
++    }, async () => reply(["b", "missing", "a"]));
++    await pager.load("abrigo", filters);
++    expect(calls).toEqual([["b", "missing", "a"]]);
++    expect(pager.page()?.docs.map(d => d.normalized_id)).toEqual(["b", "a"]);
++    expect(pager.message()).toContain("omitieron");
++  });
++  it("evita consultas vacías a Firestore", async () => {
++    const pager = new HistoryPager(async () => { fail("lectura inesperada"); return []; }, async () => reply([]));
++    await pager.load("abrigo", filters);
++    expect(pager.page()?.docs).toEqual([]);
++  });
+   it("descarta cambios de negocio y validación", async () => {
+-    const pager = new HistoryPager(doc, async () => reply(["good", "draft", "other"]));
++    const pager = new HistoryPager(read, async () => reply(["good", "draft", "other"]));
+     await pager.load("abrigo", filters);
+     expect(pager.page()?.docs.map(d => d.normalized_id)).toEqual(["good"]);
+     expect(pager.message()).toContain("omitieron");
+   });
+   it("conserva la página si caduca el cursor", async () => {
+-    const pager = new HistoryPager(doc, async url => String(url).includes("cursor=abc")
++    const pager = new HistoryPager(read, async url => String(url).includes("cursor=abc")
+       ? new Response(null, {status: 400}) : reply(["good"], "abc"));
+     await pager.load("abrigo", filters);
+     await pager.load("abrigo", filters, 1);
+@@ -28,7 +45,7 @@ describe("HistoryPager de BM", () => {
+   });
+   it("comparte la consulta de respaldo si el servidor falla", async () => {
+     let reads = 0;
+-    const pager = new HistoryPager(doc, async () => new Response(null, {status: 503}),
++    const pager = new HistoryPager(read, async () => new Response(null, {status: 503}),
+       async () => { reads++; return []; });
+     await pager.load("blusa", filters);
+     await pager.load("falda", filters);
+@@ -38,7 +55,7 @@ describe("HistoryPager de BM", () => {
+   });
+   it("no usa búsqueda local ante una denegación", async () => {
+     for (const status of [401, 403]) {
+-      const pager = new HistoryPager(doc, async () => new Response(null, {status}));
++      const pager = new HistoryPager(read, async () => new Response(null, {status}));
+       await pager.load("abrigo", filters);
+       expect(pager.fallback()).toBeNull();
+     }
+@@ -49,7 +66,7 @@ describe("HistoryPager de BM", () => {
+   it("ignora respuestas que llegan después de cambiar la consulta", async () => {
+     let finish!: (r: Response) => void;
+     const slow = new Promise<Response>(resolve => finish = resolve);
+-    const pager = new HistoryPager(doc, async url => String(url).includes("vieja") ? slow : reply(["b"]));
++    const pager = new HistoryPager(read, async url => String(url).includes("vieja") ? slow : reply(["b"]));
+     const first = pager.load("vieja", filters);
+     await pager.load("nueva", filters);
+     finish(reply(["a"]));
+@@ -58,7 +75,7 @@ describe("HistoryPager de BM", () => {
+   });
+   it("rechaza páginas excesivas antes de leer Firestore", async () => {
+     let reads = 0;
+-    const pager = new HistoryPager(id => { reads++; return doc(id); },
++    const pager = new HistoryPager(ids => { reads++; return read(ids); },
+       async () => reply(Array.from({length: 21}, (_, i) => String(i))));
+     await pager.load("abrigo", filters);
+     expect(reads).toBe(0);
+diff --git a/src/app/features/pedidos/bm-history.ts b/src/app/features/pedidos/bm-history.ts
+index 3dfdb33..5bb101d 100644
+--- a/src/app/features/pedidos/bm-history.ts
++++ b/src/app/features/pedidos/bm-history.ts
+@@ -22,7 +22,7 @@ export class HistoryPager {
+   private cursors = [""];
+   private pending?: AbortController;
+
+-  constructor(private read: (id: string) => Promise<NormalizedListingDoc>,
++  constructor(private read: (ids: string[]) => Promise<NormalizedListingDoc[]>,
+               private request: typeof fetch = window.fetch.bind(window),
+               private readRecent: () => Promise<NormalizedListingDoc[]> = async () => []) {}
+
+@@ -60,16 +60,21 @@ export class HistoryPager {
+           !facets.suppliers.every((v: unknown) => strings(v) && v.length === 2)) throw new Error("page");
+       if (this.pending !== controller) return;
+       const docs = await Promise.race([
+-        Promise.all(ids.map(this.read)),
++        ids.length ? this.read(ids) : Promise.resolve([]),
+         new Promise<never>((_, reject) => {
+           if (controller.signal.aborted) reject(new Error("timeout"));
+           else controller.signal.addEventListener("abort", () => reject(new Error("timeout")), {once: true});
+         }),
+       ]);
+       if (this.pending !== controller) return;
+-      const valid = docs.filter((d, i) => d.normalized_id === ids[i] && d.business_id === "bm"
+-        && d.workflow?.status === "validated" && Array.isArray(d.listing?.items));
+-      if (valid.length !== docs.length) this.message.set("Se omitieron fichas que ya no están validadas para BM.");
++      // Firestore puede devolver las fichas en un orden distinto al del índice.
++      const byId = new Map(docs.map(d => [d.normalized_id, d]));
++      const valid = ids.flatMap(id => {
++        const d = byId.get(id);
++        return d?.business_id === "bm" && d.workflow?.status === "validated"
++          && Array.isArray(d.listing?.items) ? [d] : [];
++      });
++      if (valid.length !== ids.length) this.message.set("Se omitieron fichas que ya no están validadas para BM.");
+       this.cursors[number - 1] = cursor;
+       this.number.set(number);
+       this.page.set({docs: valid, next, facets});
+diff --git a/src/app/features/pedidos/pedido-detalle.ts b/src/app/features/pedidos/pedido-detalle.ts
+index 8202cac..720cde6 100644
+--- a/src/app/features/pedidos/pedido-detalle.ts
++++ b/src/app/features/pedidos/pedido-detalle.ts
+@@ -337,7 +337,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
+   private catalog = inject(NormalizedListingsService);
+   readonly historyPager = inject(BM_HISTORY_LAB, { optional: true })
+     && FIREBASE_APP.options.projectId === "demo-bm" && location.hostname === "127.0.0.1"
+-    ? new HistoryPager(id => this.catalog.getById(id), window.fetch.bind(window), () => this.catalog.recentBmForLab()) : null;
++    ? new HistoryPager(ids => this.catalog.historyBatchForLab(ids), window.fetch.bind(window), () => this.catalog.recentBmForLab()) : null;
+   private catalogProducts = inject(CatalogProductsService);
+   private catalogImportJobs = inject(CatalogImportJobsService);
+   private barcodeLookup = inject(BarcodeProductLookupService);
