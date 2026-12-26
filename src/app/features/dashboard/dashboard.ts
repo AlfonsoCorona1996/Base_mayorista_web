@@ -3,8 +3,7 @@ import { Component, ChangeDetectionStrategy, computed, inject, OnInit, signal } 
 import { RouterLink, Router } from "@angular/router";
 import { CurrencyPipe, DatePipe, NgClass } from "@angular/common";
 import { lastValueFrom } from "rxjs";
-import { SmartAlertsService, SmartAlert, AlertSeverity } from "../../core/smart-alerts.service";
-import { OrdersService } from "../../core/orders.service";
+import { DASHBOARD_ORDERS, SmartAlertsService, SmartAlert, AlertSeverity } from "../../core/smart-alerts.service";
 import { CustomersService } from "../../core/customers.service";
 import { RoutesService } from "../../core/routes.service";
 import { RouteRunsService } from "../../services/route-runs.service";
@@ -83,7 +82,7 @@ interface MarketInsightsSnapshot {
 })
 export default class DashboardPage implements OnInit {
   readonly alertsSvc = inject(SmartAlertsService);
-  private readonly ordersSvc = inject(OrdersService);
+  private readonly ordersSvc = inject(DASHBOARD_ORDERS);
   private readonly customersSvc = inject(CustomersService);
   private readonly routesSvc = inject(RoutesService);
   private readonly routeRuns = inject(RouteRunsService);
