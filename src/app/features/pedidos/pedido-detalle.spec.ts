@@ -607,7 +607,12 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
             field.focus();
             expect(dialog.getBoundingClientRect().top).withContext(label).toBeGreaterThanOrEqual(29);
             expect(dialog.getBoundingClientRect().bottom).withContext(label).toBeLessThanOrEqual(visible + 31);
-            if (visible === 190) dialog.scrollTop = dialog.scrollHeight;
+            if (visible === 190) {
+              // La primera vista sobre el teclado debe incluir las dos acciones.
+              expect(actions.getBoundingClientRect().bottom).withContext(label).toBeLessThanOrEqual(visible + 31);
+              expect(body.clientHeight).withContext(label).toBeGreaterThanOrEqual(44);
+              dialog.scrollTop = dialog.scrollHeight;
+            }
             expect(actions.getBoundingClientRect().bottom).withContext(label).toBeLessThanOrEqual(visible + 31);
             expect(backdrop.getBoundingClientRect().height).withContext(label).toBeCloseTo(height, 0);
             field.blur();

@@ -1,5 +1,5 @@
 import { canCloseBySettlement, isTrulyClosed, isFullySettled } from "../../core/order-closure";
-import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, computed, effect, inject, signal, ChangeDetectionStrategy, DestroyRef } from "@angular/core";
+import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, viewChild, computed, effect, inject, signal, ChangeDetectionStrategy, DestroyRef } from "@angular/core";
 import { DatePipe, DecimalPipe, NgStyle, UpperCasePipe } from "@angular/common";
 import { HttpErrorResponse } from "@angular/common/http";
 import { FormsModule } from "@angular/forms";
@@ -461,6 +461,20 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
   lateAddNoteValue = signal("");
   lateAddNoteError = signal<string | null>(null);
   showStickyFooter = signal(false);
+  private readonly orderBar = viewChild<ElementRef<HTMLElement>>("orderBar");
+  private readonly measureOrderBar = effect((onCleanup) => {
+    const bar = this.orderBar()?.nativeElement;
+    const page = bar?.closest<HTMLElement>(".page");
+    if (!bar || !page || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      page.style.setProperty("--order-bar-height", bar.offsetHeight + "px");
+    });
+    observer.observe(bar, { box: "border-box" });
+    onCleanup(() => {
+      observer.disconnect();
+      page.style.removeProperty("--order-bar-height");
+    });
+  });
   showStickyHeader = signal(false);
   productStockFilter = signal<"all" | "out_of_stock" | "confirmed" | "pending">("all");
   showStockFab = signal(false);

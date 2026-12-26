@@ -83,12 +83,15 @@
   }
 }
 
-@container editor (max-height: 260px) {
+@container editor (max-height: 175px) or ((max-height: 260px) and (max-width: 640px)) {
   /* Con muy poco espacio el pie se alcanza desplazando la hoja completa. */
   .product-editor-backdrop .sheet.full.sheet-add-item-ios {
     overflow-y: auto;
     overscroll-behavior: contain;
     scroll-padding-block: 8px;
+  }
+  .sheet.full.sheet-add-item-ios .sheet-header {
+    position: static;
   }
   .sheet.full.sheet-add-item-ios .sheet-body {
     flex: none;
