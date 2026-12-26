@@ -1,3 +1,4 @@
+import { markBoot } from "./boot-trace";
 import { inject } from "@angular/core";
 import { CanActivateFn, Router } from "@angular/router";
 import { AuthService } from "./auth.service";
@@ -10,7 +11,9 @@ export const adminGuard: CanActivateFn = async (route, state) => {
   const startedAt = perf.now();
 
   try {
+    markBoot("guard");
     const decision = await evaluateAccess();
+    markBoot(decision === true ? "allowed" : "redirect");
     perf.record("auth_guard_ms", startedAt, { result: "success", outcome: decision === true ? "allow" : "redirect" });
     return decision;
   } catch (error) {

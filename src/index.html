@@ -2,6 +2,71 @@
 <html lang="es-MX">
 <head>
   <meta charset="utf-8">
+  <!-- Antes de CSS y módulos. No depende de Angular ni de la red. -->
+  <script id="bm-boot-trace">
+    (function () {
+      if (!/^\/main(?:\/|$)/.test(location.pathname)) return;
+      const key = "bm.boot.v1";
+      const codes = ("html main angular guard session session_ok session_error allowed redirect " +
+        "navigation dashboard orders customers routes slow hidden visible js_error script_error rejection " +
+        "retry left bootstrap_error navigation_error data_error ready").split(" ");
+      const terminal = ["retry", "left", "bootstrap_error", "navigation_error", "data_error", "ready"];
+      const marks = {};
+      let previous = null, stored = false, finished = false;
+      try {
+        const raw = sessionStorage.getItem(key);
+        const old = raw && raw.length < 2048 && JSON.parse(raw);
+        if (old && Number.isFinite(old.html)) {
+          previous = {};
+          for (const code of codes) {
+            if (Number.isFinite(old[code]) && old[code] >= 0) previous[code] = old[code];
+          }
+        }
+      } catch { /* almacenamiento restringido o dañado */ }
+
+      function mark(code) {
+        if (finished || !codes.includes(code) || code in marks) return;
+        marks[code] = Math.round(performance.now());
+        try {
+          sessionStorage.setItem(key, JSON.stringify(marks));
+          stored = true;
+        } catch { stored = false; }
+        if (terminal.includes(code)) {
+          finished = true;
+          clearTimeout(timer);
+          window.removeEventListener("error", onError, true);
+          window.removeEventListener("unhandledrejection", onRejection);
+          window.removeEventListener("pagehide", onLeave);
+          document.removeEventListener("visibilitychange", visibility);
+        }
+      }
+      function onError(event) {
+        if (event.target === window) mark("js_error");
+        else if (event.target && event.target.tagName === "SCRIPT") mark("script_error");
+      }
+      function onRejection() { mark("rejection"); }
+      function onLeave() { mark("left"); }
+      function visibility() { mark(document.hidden ? "hidden" : "visible"); }
+      const timer = setTimeout(() => mark("slow"), 8000);
+      mark("html");
+      if (document.hidden) visibility();
+      window.addEventListener("error", onError, true);
+      window.addEventListener("unhandledrejection", onRejection);
+      window.addEventListener("pagehide", onLeave);
+      document.addEventListener("visibilitychange", visibility);
+      window.bmBoot = Object.freeze({
+        mark,
+        report() {
+          const nav = performance.getEntriesByType("navigation")[0];
+          return {
+            navigation: nav ? nav.type : "unknown", stored, current: { ...marks },
+            previous: previous && { ...previous },
+            previousOutcome: previous ? terminal.find(k => k in previous) || "incomplete" : "unknown"
+          };
+        }
+      });
+    })();
+  </script>
   <title>Base Mayorista | Distribución al mayoreo</title>
   <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -227,6 +292,7 @@
       // El router puede restaurar la URL raíz cuando falla el guard inicial.
       var entryUrl = location.href;
       notice.querySelector("button").addEventListener("click", function () {
+        window.bmBoot?.mark("retry");
         if (location.href === entryUrl) location.reload();
         else location.replace(entryUrl);
       });

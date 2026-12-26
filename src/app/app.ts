@@ -1,3 +1,4 @@
+import { markBoot } from "./core/boot-trace";
 import { exhaustMap, fromEvent, throttleTime } from 'rxjs';
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { Component, signal, ChangeDetectionStrategy, inject } from '@angular/core';
@@ -21,6 +22,7 @@ export class App {
   private readonly swUpdate = inject(SwUpdate, { optional: true });
 
   constructor() {
+    markBoot("angular");
     if (!bootedOnLightweightPublicPath()) {
       initFirestoreConnectivityResume();
     }
@@ -37,8 +39,11 @@ export class App {
       )
       .subscribe(event => {
         if (event instanceof NavigationEnd) {
+          markBoot("navigation");
           this.dismissBootSkeleton();
+          if (!/^\/main\/dashboard\/?(?:[?#;]|$)/.test(event.urlAfterRedirects)) markBoot("ready");
         } else {
+          markBoot("navigation_error");
           const notice = document.getElementById("boot-recovery");
           if (notice) {
             notice.hidden = false;

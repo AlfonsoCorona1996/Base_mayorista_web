@@ -1,3 +1,4 @@
+import { markBoot } from "../../core/boot-trace";
 import { PerfMetricsService } from "../../core/perf-metrics.service";
 import { Component, ChangeDetectionStrategy, computed, inject, OnInit, signal } from "@angular/core";
 import { RouterLink, Router } from "@angular/router";
@@ -130,18 +131,21 @@ export default class DashboardPage implements OnInit {
   };
 
   async ngOnInit(): Promise<void> {
+    markBoot("dashboard");
     const started = this.perf.now();
     this.loading.set(true);
     try {
       await Promise.all([
-        this.ordersSvc.loadFromFirestore(),
-        this.customersSvc.loadFromFirestore(),
-        this.routesSvc.loadFromFirestore(),
+        this.ordersSvc.loadFromFirestore().then(() => markBoot("orders")),
+        this.customersSvc.loadFromFirestore().then(() => markBoot("customers")),
+        this.routesSvc.loadFromFirestore().then(() => markBoot("routes")),
       ]);
       this.perf.record("dashboard_data_ms", started, { result: this.ordersUnavailable() ? "error" : "success" });
+      markBoot(this.ordersUnavailable() ? "data_error" : "ready");
       // El análisis comercial tiene sus propios estados de carga y error.
       void this.loadMarketInsightsLatest();
     } catch (error) {
+      markBoot("data_error");
       this.perf.record("dashboard_data_ms", started, { result: "error" });
       this.marketInsightsLoading.set(false);
       throw error;
