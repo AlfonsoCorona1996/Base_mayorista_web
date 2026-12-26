@@ -108,16 +108,18 @@ export interface OrdersSnapshotSource {
     next: (event: OrdersSnapshotEvent) => void,
     error: (error: unknown) => void,
     excludeClosed?: boolean,
+    maxDocuments?: number,
   ): Unsubscribe;
 }
 
 export const ORDERS_SNAPSHOT_SOURCE = new InjectionToken<OrdersSnapshotSource>("ORDERS_SNAPSHOT_SOURCE", {
   providedIn: "root",
   factory: () => ({
-    listen: (businessIds, next, error, excludeClosed = false) =>
+    listen: (businessIds, next, error, excludeClosed = false, maxDocuments) =>
       onSnapshot(
         query(collection(FIRESTORE, "orders"), where("business_id", "in", businessIds),
-          ...(excludeClosed ? [where("status", "!=", "closed")] : [])),
+          ...(excludeClosed ? [where("status", "!=", "closed")] : []),
+          ...(maxDocuments ? [limit(maxDocuments)] : [])),
         // Sin metadata Firestore no avisa cuando un snapshot de caché queda
         // confirmado por el servidor sin cambios de datos.
         { includeMetadataChanges: true },

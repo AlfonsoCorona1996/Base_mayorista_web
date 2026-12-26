@@ -1,5 +1,5 @@
 import { PerfMetricsService } from "../../core/perf-metrics.service";
-import { Component, ChangeDetectionStrategy, inject, OnInit, signal } from "@angular/core";
+import { Component, ChangeDetectionStrategy, computed, inject, OnInit, signal } from "@angular/core";
 import { RouterLink, Router } from "@angular/router";
 import { CurrencyPipe, DatePipe, NgClass } from "@angular/common";
 import { lastValueFrom } from "rxjs";
@@ -98,6 +98,17 @@ export default class DashboardPage implements OnInit {
   readonly actionError = signal<string | null>(null);
   private readonly perf = inject(PerfMetricsService);
   readonly loading = signal(true);
+  readonly ordersUnavailable = computed(() => this.ordersSvc.syncState() === "error");
+
+  async retryOrders(): Promise<void> {
+    if (this.loading() || !this.ordersUnavailable()) return;
+    this.loading.set(true);
+    try {
+      await this.ordersSvc.loadFromFirestore();
+    } finally {
+      this.loading.set(false);
+    }
+  }
   readonly skeletonKpiCards = [0, 1, 2, 3, 4];
   readonly skeletonAlertColumns = [0, 1];
   readonly skeletonAlertItems = [0, 1];
@@ -128,7 +139,7 @@ export default class DashboardPage implements OnInit {
         this.customersSvc.loadFromFirestore(),
         this.routesSvc.loadFromFirestore(),
       ]);
-      this.perf.record("dashboard_data_ms", started, { result: "success" });
+      this.perf.record("dashboard_data_ms", started, { result: this.ordersUnavailable() ? "error" : "success" });
       // El análisis comercial tiene sus propios estados de carga y error.
       void this.loadMarketInsightsLatest();
     } catch (error) {

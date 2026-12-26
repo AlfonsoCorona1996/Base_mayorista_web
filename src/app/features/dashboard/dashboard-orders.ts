@@ -7,14 +7,18 @@ import type { BusinessId } from "../../core/rbac.constants";
 /** Ningún KPI o alerta actual utiliza status=closed. Los demás estados, incluso
  * los antiguos, siguen siendo necesarios. Firestore omite campos ausentes en !=.
  * Se comprueba la cobertura antes de publicar el primer resultado acotado. */
-async function expectedCount(ids: BusinessId[]): Promise<number> {
+async function expectedCount(ids: BusinessId[]) {
   const all = query(collection(FIRESTORE, "orders"), where("business_id", "in", ids));
   const [total, closed] = await Promise.all([
     getCountFromServer(all),
     getCountFromServer(query(all, where("status", "==", "closed"))),
   ]);
-  return total.data().count - closed.data().count;
+  return { total: total.data().count, active: total.data().count - closed.data().count };
 }
+
+// Solo para resolver diferencias persistentes en negocios pequeños con
+// pedidos antiguos sin status. Una fila adicional detecta crecimiento concurrente.
+const LEGACY_MAX = 300;
 
 export function dashboardSource(
   source: OrdersSnapshotSource,
@@ -22,69 +26,90 @@ export function dashboardSource(
 ): OrdersSnapshotSource {
   return {
     listen(ids, next, error) {
-      let stopped = false;
-      let full = false;
-      let coverageTimer: ReturnType<typeof setTimeout> | undefined;
-      let validated = false;
-      let expected: number | undefined;
-      let first: OrdersSnapshotEvent | undefined;
+      let phase: "checking" | "filtered" | "legacy" | "stopped" = "checking";
       let cancel: (() => void) | undefined;
-      const fallback = () => {
-        if (stopped || full) return;
-        full = true;
+      let expected: Awaited<ReturnType<typeof count>> | undefined;
+      let first: OrdersSnapshotEvent | undefined;
+      let checkedAgain = false;
+
+      const stop = () => {
+        if (phase === "stopped") return;
+        phase = "stopped";
         clearTimeout(timer);
-        cancel?.();
-        // La consulta filtrada ya pudo llenar la caché con un subconjunto.
-        // Nunca publicar como primera vista un resultado que sabemos incompleto.
-        let awaitingServer = !!first && expected !== undefined && first.size !== expected;
         first = undefined;
-        if (awaitingServer) {
-          coverageTimer = setTimeout(() => {
-            if (stopped || !awaitingServer) return;
-            cancel?.();
-            error(new Error("No se pudo confirmar el historial completo de pedidos."));
-          }, 8000);
+        cancel?.();
+      };
+      const fail = (cause: unknown) => {
+        if (phase === "stopped") return;
+        stop();
+        error(cause);
+      };
+      const timer = setTimeout(() => fail(new Error("No se pudo verificar el panel a tiempo.")), 8000);
+
+      function verify() {
+        if (phase !== "checking" || !first || !expected) return;
+        if (first.size === expected.active) {
+          phase = "filtered";
+          clearTimeout(timer);
+          const confirmed = first;
+          first = undefined;
+          next(confirmed);
+          return;
         }
-        cancel = source.listen(ids, event => {
-          if (stopped || (awaitingServer && event.fromCache)) return;
-          awaitingServer = false;
-          clearTimeout(coverageTimer);
-          next(event);
-        }, cause => {
-          clearTimeout(coverageTimer);
-          if (!stopped) error(cause);
-        });
-      };
-      const verify = () => {
-        if (stopped || full || validated || expected === undefined || !first) return;
-        if (first.size !== expected) return fallback();
-        validated = true;
-        clearTimeout(timer);
-        next(first);
-        first = undefined;
-      };
-      const timer = setTimeout(fallback, 8000);
-      if (typeof navigator !== "undefined" && !navigator.onLine) {
-        fallback();
-      } else {
-        void count(ids).then(n => { expected = n; verify(); }, fallback);
-        const stopFiltered = source.listen(ids, event => {
-          if (full || stopped) return;
-          if (validated) return next(event);
-          if (event.fromCache) return;
-          first = event;
-          verify();
-        }, cause => validated ? error(cause) : fallback(), true);
-        if (full) stopFiltered();
-        else cancel = stopFiltered;
-      }
-      return () => {
-        stopped = true;
-        clearTimeout(coverageTimer);
-        clearTimeout(timer);
+        // Los dos conteos y el snapshot no son atómicos. Confirmar una vez
+        // antes de atribuir la diferencia a registros antiguos.
+        if (!checkedAgain) {
+          checkedAgain = true;
+          expected = undefined;
+          recount();
+          return;
+        }
+        if (expected.total > LEGACY_MAX || expected.active < first.size) {
+          fail(new Error("El conteo de pedidos no coincide con el panel."));
+          return;
+        }
+        phase = "legacy";
         first = undefined;
         cancel?.();
-      };
+        cancel = undefined;
+        const dispose = source.listen(ids, event => {
+          if (phase !== "legacy" || event.fromCache) return;
+          if (event.size > LEGACY_MAX) {
+            fail(new Error("Se superó el límite de comprobación del panel."));
+            return;
+          }
+          clearTimeout(timer);
+          next(event);
+        }, fail, false, LEGACY_MAX + 1);
+        if (phase === "legacy") cancel = dispose;
+        else dispose();
+      }
+
+      function recount() {
+        void count(ids).then(result => {
+          if (phase !== "checking") return;
+          expected = result;
+          verify();
+        }, fail);
+      }
+
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        fail(new Error("Sin conexión para verificar los pedidos."));
+        return stop;
+      }
+      const dispose = source.listen(ids, event => {
+        if (phase === "filtered") return next(event);
+        if (phase !== "checking" || event.fromCache) return;
+        first = event;
+        verify();
+      }, cause => {
+        if (phase === "checking" || phase === "filtered") fail(cause);
+      }, true);
+      if (phase === "checking") {
+        cancel = dispose;
+        recount();
+      } else dispose();
+      return stop;
     },
   };
 }
