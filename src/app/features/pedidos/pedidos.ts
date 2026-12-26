@@ -2107,7 +2107,7 @@ export default class PedidosPage implements OnInit, AfterViewInit, OnDestroy {
       ]);
       // Si ya se salió de la pantalla no se abre un listener nuevo sin dueño.
       if (this.destroyed) return;
-      this.shipments.watch();
+      this.shipments.watch(this.destroyRef);
       this.cancelDetailWarmup = scheduleDetailWarmup();
     } catch (error: any) {
       this.error.set(error?.message || "No se pudieron cargar pedidos");
