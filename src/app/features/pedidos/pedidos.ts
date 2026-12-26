@@ -23,7 +23,7 @@ import { Shipment, ShipmentBusinessSummary, ShipmentItem, ShipmentsService } fro
 import { AuthzService } from "../../core/authz.service";
 import { DispatchOrderRow, RouteRunsService } from "../../services/route-runs.service";
 import { canMarkOrderAsPaidFromTable } from "./order-table-bulk-actions";
-import { hasDeliveryEvidence, isAtOrAfterDelivery, isTrulyClosed } from "../../core/order-closure";
+import { hasDeliveryEvidence, isAtOrAfterDelivery, isTrulyClosed, supplierReceiptBlocked } from "../../core/order-closure";
 import { deliveryInventoryOpen } from "../../core/delivery-inventory";
 import { PerfMetricsService } from "../../core/perf-metrics.service";
 import { CustomerPickerComponent, CustomerPickerOption } from "./customer-picker/customer-picker.component";
@@ -674,7 +674,7 @@ export default class PedidosPage implements OnInit, AfterViewInit, OnDestroy {
   );
 
   tableMarkReceivedEligibleRows = computed(() =>
-    this.tableSelectedRows().filter((order) => this.canMarkAsReceivedFromBulk(order.status))
+    this.tableSelectedRows().filter((order) => this.canMarkAsReceivedFromBulk(order))
   );
 
   tableMarkReadyForRouteEligibleRows = computed(() =>
@@ -1313,7 +1313,7 @@ export default class PedidosPage implements OnInit, AfterViewInit, OnDestroy {
       } else if (action === "mark_recibido") {
         for (const order of selectedRows) {
           this.tableBulkCurrentItem.set(`Procesando ${this.tableBulkOrderLabel(order)}`);
-          if (!this.canMarkAsReceivedFromBulk(order.status)) {
+          if (!this.canMarkAsReceivedFromBulk(order)) {
             skipped += 1;
             this.recordTableBulkOrder(order, "skipped", "El estado actual del pedido no permite marcarlo como recibido.");
             continue;
@@ -1516,8 +1516,8 @@ export default class PedidosPage implements OnInit, AfterViewInit, OnDestroy {
     return this.tableRows().map((order) => order.order_id);
   }
 
-  private canMarkAsReceivedFromBulk(status: string): boolean {
-    return ["borrador", "en_transito"].includes(status);
+  private canMarkAsReceivedFromBulk(order: Order): boolean {
+    return !supplierReceiptBlocked(order) && ["borrador", "en_transito"].includes(order.status);
   }
 
   private canMarkDeliveredFromBulk(order: Order): boolean {

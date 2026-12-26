@@ -1,4 +1,4 @@
-import { supplierReceiptBlocked } from "./order-closure";
+import { canDeriveSupplierStage, supplierReceiptBlocked } from "./order-closure";
 import { Injectable, computed, inject, signal } from "@angular/core";
 import { InventoryService } from "./inventory.service";
 import type { Order, OrderItem, OrderStatus } from "./orders.service";
@@ -711,30 +711,15 @@ export class SupplierOperationsService {
       nextStatus = "en_transito";
     }
 
-    const orderSnap = await getDoc(doc(FIRESTORE, "orders", orderId));
-    const currentStatus = orderSnap.exists() ? String((orderSnap.data() as any)["status"] || "") : "";
-    const lockedStatuses = new Set([
-      "recibido_qa",
-      "empaque",
-      "en_ruta",
-      "entregado",
-      "pago_pendiente",
-      "pagado",
-      "cancelado",
-      "devuelto",
-    ]);
-    if (lockedStatuses.has(currentStatus) && currentStatus !== nextStatus) {
-      return;
-    }
-    // Una linea de proveedor no saca al pedido de captura: eso solo lo hace
-    // "Confirmar existencias" (RC-01). Tampoco reescribe pedidos ya entregados o cerrados.
-    if (["borrador", "delivered", "entregado_parcial", "pagado_parcial", "closed"].includes(currentStatus)) {
-      return;
-    }
-
-    await updateDoc(doc(FIRESTORE, "orders", orderId), {
-      status: nextStatus,
-      updated_at: serverTimestamp(),
+    // La entrega o la asignación de ruta puede confirmarse en otra pestaña
+    // después de consultar las líneas. Validar y escribir en la misma transacción.
+    const ref = doc(FIRESTORE, "orders", orderId);
+    await runTransaction(FIRESTORE, async tx => {
+      const snapshot = await tx.get(ref);
+      if (!snapshot.exists()) return;
+      const order = snapshot.data();
+      if (!canDeriveSupplierStage(order) || order["status"] === nextStatus) return;
+      tx.update(ref, { status: nextStatus, updated_at: serverTimestamp() });
     });
   }
 

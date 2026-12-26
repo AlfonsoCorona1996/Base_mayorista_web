@@ -7,7 +7,9 @@ import { BusinessScopeService } from "./business-scope.service";
 import { OrdersService, type Order } from "./orders.service";
 import { ReturnsService } from "./returns.service";
 import { FeatureFlagsService } from "./feature-flags.service";
-import { isTrulyClosed } from "./order-closure";
+import { SupplierOperationsService } from "./supplier-operations.service";
+import { InventoryService } from "./inventory.service";
+import { isTrulyClosed, supplierReceiptBlocked } from "./order-closure";
 
 // Solo en un emulador vacío y desechable. Ejecutar este archivo de forma aislada.
 // El artículo confirmado simula el resultado de la API de artículos de Node.
@@ -33,6 +35,64 @@ describe("Ciclo de pedido nuevo en Firestore Emulator", () => {
     expect(first.events.length).toBe(20);
     expect(second.events.length).toBe(4);
     expect(new Set([...first.events, ...second.events].map(e => e.id)).size).toBe(24);
+  }, 25000);
+
+  it("una línea tardía de proveedor no regresa la ruta ni la entrega a tránsito", async () => {
+    TestBed.configureTestingModule({ providers: [
+      provideHttpClient(),
+      { provide: BusinessScopeService, useValue: { activeBusinessIds: () => ["bm"], availableBusinessIds: () => ["bm"], writeBusinessId: () => "bm" } },
+    ] });
+    const suppliers = TestBed.inject(SupplierOperationsService);
+    for (const stage of ["supplier_processing", "ready_for_route", "assigned_to_run", "entregado_parcial", "closed", "delivered_partial"]) {
+      const id = crypto.randomUUID();
+      const order = doc(FIRESTORE, "orders", id);
+      await setDoc(order, { business_id: "bm", status: stage });
+      await setDoc(doc(FIRESTORE, "supplier_operations", id), {
+        order_id: id, business_id: "bm", status: "levantado", order_item_id: "i0", quantity: 1,
+      });
+      await suppliers.updateLineState(id, "en_camino", undefined, { reload: false });
+      expect((await getDocFromServer(order)).get("status")).withContext(stage)
+        .toBe(stage === "supplier_processing" ? "en_transito" : stage);
+    }
+  }, 25000);
+
+  it("una segunda pestaña no reabre el cierre ni reserva tras entregar", async () => {
+    TestBed.configureTestingModule({ providers: [
+      provideHttpClient(),
+      { provide: BusinessScopeService, useValue: { activeBusinessIds: () => ["bm"], availableBusinessIds: () => ["bm"], writeBusinessId: () => "bm" } },
+    ] });
+    const id = crypto.randomUUID();
+    const ref = doc(FIRESTORE, "orders", id);
+    await setDoc(ref, { business_id: "bm", status: "closed", delivered_at: new Date(), notes: "entregado" });
+    await expectAsync(TestBed.inject(OrdersService).updateStatus(id, "recibido_qa")).toBeRejected();
+    const fresh = await getDocFromServer(ref);
+    expect(fresh.get("status")).toBe("closed");
+    expect(fresh.get("notes")).toBe("entregado");
+    const inventory = TestBed.inject(InventoryService);
+    await expectAsync(inventory.receiveInbound({
+      sku: id, qty: 1, business_id: "bm", supplierOperationId: id, lineId: "i0", idempotencyKey: id,
+      reserveFor: { orderId: id, orderItemId: "i0", qty: 1, idempotencyKey: "r-" + id,
+        allocation: { source: "supplier_receipt" } },
+    }, { refreshCache: false })).toBeRejected();
+    expect((await getDocFromServer(doc(FIRESTORE, "inventory_items", id))).exists()).toBeFalse();
+  }, 25000);
+
+  it("la reserva independiente de proveedor respeta la entrega aunque quede stock", async () => {
+    TestBed.configureTestingModule({ providers: [
+      provideHttpClient(),
+      { provide: BusinessScopeService, useValue: { activeBusinessIds: () => ["bm"], availableBusinessIds: () => ["bm"], writeBusinessId: () => "bm" } },
+    ] });
+    const id = crypto.randomUUID();
+    const stock = doc(FIRESTORE, "inventory_items", id);
+    await setDoc(stock, { business_id: "bm", on_hand_qty: 1, available_qty: 1, reserved_qty: 0 });
+    await setDoc(doc(FIRESTORE, "orders", id), { business_id: "bm", status: "en_transito", delivery_status: "delivered" });
+    await expectAsync(TestBed.inject(InventoryService).reserveStock({
+      sku: id, qty: 1, orderId: id, orderItemId: "i0", idempotencyKey: id,
+      allocation: { source: "supplier_receipt" },
+    }, { refreshCache: false })).toBeRejectedWithError(/ya no admite recepción/);
+    const saved = await getDocFromServer(stock);
+    expect(saved.get("reserved_qty")).toBe(0);
+    expect(saved.get("available_qty")).toBe(1);
   }, 25000);
 
   for (const advance of [100, 300]) {
@@ -67,6 +127,7 @@ describe("Ciclo de pedido nuevo en Firestore Emulator", () => {
       expect(isTrulyClosed(await read())).toBeFalse();
       expect((await orders.markOrderDelivered(id)).ok).toBeTrue();
       const delivered = await read();
+      expect(supplierReceiptBlocked(delivered)).toBeTrue();
       expect(delivered.delivery_status).toBe("delivered");
       expect(delivered.totals?.balance_due).toBe(300 - advance);
       if (advance < 300) {

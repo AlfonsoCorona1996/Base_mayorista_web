@@ -97,3 +97,12 @@ export function supplierReceiptBlocked(order: {
   return !!order.closed_at || order.delivery_status === "delivered"
     || isAtOrAfterDelivery(order) || order.status === "cancelado" || order.status === "devuelto";
 }
+
+/** Solo las etapas previas al empaque pueden derivarse de líneas de proveedor.
+ * La captura requiere la confirmación explícita del operador. */
+export function canDeriveSupplierStage(order: Parameters<typeof supplierReceiptBlocked>[0], allowDraft = false): boolean {
+  if (supplierReceiptBlocked(order)) return false;
+  if (order.status === "borrador") return allowDraft;
+  return ["confirmando_proveedor", "reservado_inventario", "solicitado_proveedor",
+    "supplier_processing", "en_transito", "inbound_in_transit"].includes(String(order.status));
+}
