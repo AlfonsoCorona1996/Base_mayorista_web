@@ -44,7 +44,7 @@ import { businessDateKey, financePeriodDocumentId, ledgerEntryPayload, monthIdFr
 import { LONG_TASK_MS, OrdersSnapshotInference, PerfMetricsService, firebaseErrorCode, roundMs } from "./perf-metrics.service";
 import { OrdersSnapshotEvent, OrdersSnapshotIndex } from "./orders-snapshot-index";
 import { normalizeOrderCreator, OrderCreator } from "./order-creator";
-import { canCloseBySettlement, statusAfterCollection, statusAfterDelivery } from "./order-closure";
+import { canDeriveSupplierStage, canCloseBySettlement, statusAfterCollection, statusAfterDelivery } from "./order-closure";
 import {
   DeliveryInventorySyncState,
   deliverableQty,
@@ -503,27 +503,8 @@ export function computeOrderStatus(
   supplierOps: Array<{ status: SupplierOpStatusLite }>,
   options: ComputeOrderStatusOptions = {},
 ): OrderStatus {
-  const terminalStatuses: OrderStatus[] = [
-    "recibido_qa",
-    
-    "empaque",
-    "ready_for_route",
-    "assigned_to_run",
-    
-    "en_ruta",
-    "entregado",
-    
-    
-    "pago_pendiente",
-    "pagado_parcial",
-    "pagado",
-    "closed",
-    "cancelado",
-    "devuelto",
-  ];
+  if (!canDeriveSupplierStage(order, options.allowFromDraft)) return order.status;
   const allItemsResolved = items.length > 0 && items.every((item) => !!item.confirmation_state && item.confirmation_state !== "pending");
-  if (terminalStatuses.includes(order.status)) return order.status;
-  if (order.status === "borrador" && !options.allowFromDraft) return "borrador";
   if (items.length === 0) return "borrador";
   if (supplierOps.length === 0) return allItemsResolved ? "recibido_qa" : order.status;
   if (supplierOps.every((op) => op.status === "recibido")) return "recibido_qa";
@@ -1015,6 +996,25 @@ export class OrdersService {
 
   async updateStatus(orderId: string, status: OrderStatus, note?: string) {
     const now = new Date().toISOString();
+    if (["supplier_processing", "en_transito", "recibido_qa", "borrador"].includes(status)) {
+      // Una selección desactualizada no puede restaurar una etapa anterior ni
+      // sustituir las notas y la bitácora del servidor con copias de la pestaña.
+      const ref = doc(this.colRef, orderId);
+      const event = { id: "t-" + ulid(), label: "Estado: " + status, created_at: now };
+      await runTransaction(FIRESTORE, async tx => {
+        const snapshot = await tx.get(ref);
+        if (!snapshot.exists()) throw new Error("Pedido no encontrado.");
+        const fresh = snapshot.data();
+        if (!canDeriveSupplierStage(fresh, true)) {
+          throw new Error("El pedido ya avanzó de etapa. Actualiza la lista antes de continuar.");
+        }
+        tx.update(ref, {
+          status, updated_at: serverTimestamp(), timeline: arrayUnion(event),
+          ...(note !== undefined ? { notes: note } : {}),
+        });
+      });
+      return;
+    }
     const marksDelivered = status === "entregado" || status === "closed";
     // FIX 03B-1.1: la entrega deja el ajuste de inventario pendiente en la misma escritura.
     const pendingSync = marksDelivered ? pendingDeliveryInventorySync("close", now, this.getById(orderId)?.inventory_sync) : null;
