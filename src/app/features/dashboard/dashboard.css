@@ -871,3 +871,28 @@
 .skeleton-insight-row.short {
   max-width: 60%;
 }
+
+.orders-unavailable {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px;
+  color: #17223b;
+  background: #fff;
+  border: 1px solid #dce3ee;
+  border-radius: 16px;
+}
+.orders-unavailable p { margin: 6px 0 0; line-height: 1.5; }
+.orders-unavailable button {
+  min-height: var(--ui-touch-target-min, 44px);
+  padding: 0 18px;
+  background: #17223b;
+  border: 0;
+  border-radius: 10px;
+  font: inherit;
+  color: white;
+  cursor: pointer;
+}
+.orders-unavailable button:focus-visible { outline: 3px solid #2563eb; outline-offset: 3px; }
