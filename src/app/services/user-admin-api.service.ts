@@ -1,3 +1,4 @@
+import { markBoot } from "../core/boot-trace";
 import { normalizeUserGender, UserGender } from "../core/user-gender";
 import { Injectable, inject } from "@angular/core";
 import { HttpClient, HttpErrorResponse } from "@angular/common/http";
@@ -354,14 +355,19 @@ export class UserAdminApiService {
       return cached.value;
     }
     if (this.sessionBootstrapPromise) return this.measureBootstrap(this.sessionBootstrapPromise, startedAt, "shared");
+    markBoot("session");
     const pending = this.fetchSessionBootstrap();
     this.sessionBootstrapPromise = pending;
     try {
       const value = await this.measureBootstrap(pending, startedAt, "network");
+      markBoot("session_ok");
       if (this.sessionBootstrapPromise === pending) {
         this.sessionBootstrapCache = { value, at: Date.now() };
       }
       return value;
+    } catch (error) {
+      markBoot("session_error");
+      throw error;
     } finally {
       if (this.sessionBootstrapPromise === pending) this.sessionBootstrapPromise = null;
     }
