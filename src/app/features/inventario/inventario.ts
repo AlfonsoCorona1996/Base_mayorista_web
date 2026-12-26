@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, HostListener, computed, inject, signal } from "@angular/core";
+import { DestroyRef, ChangeDetectionStrategy, Component, HostListener, computed, inject, signal } from "@angular/core";
 import { NgClass } from "@angular/common";
 import { FormsModule } from "@angular/forms";
 import { RouterLink } from "@angular/router";
@@ -133,9 +133,11 @@ export default class InventarioPage {
   private manualProductHistory = inject(ManualProductHistoryService);
   features = inject(FeatureFlagsService);
 
+  private readonly destroyRef = inject(DestroyRef);
+
   constructor() {
     this.reload();
-    this.returnsService.watch();
+    this.returnsService.watch(this.destroyRef);
   }
 
   rows = computed(() => this.inventory.items());
@@ -406,7 +408,7 @@ export default class InventarioPage {
         this.categories.loadCategories(),
         this.suppliers.loadFromFirestore(),
         this.orders.loadFromFirestore(),
-        Promise.resolve(this.returnsService.watch()),
+        Promise.resolve(this.returnsService.watch(this.destroyRef)),
       ]);
     } catch (error: any) {
       this.error.set(error?.message || "No se pudo cargar inventario");

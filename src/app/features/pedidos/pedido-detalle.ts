@@ -1349,9 +1349,9 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
   });
 
   ngOnInit() {
-    this.returnsService.watch();
+    this.returnsService.watch(this.destroyRef);
     this.catalogImportJobs.watch();
-    this.shipments.watch();
+    this.shipments.watch(this.destroyRef);
     const orderId = this.route.snapshot.paramMap.get("id") || "";
     this.orderId.set(orderId);
     this.initialHydration.set(true);

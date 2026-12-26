@@ -1,6 +1,6 @@
-import { Injectable, computed, inject, signal } from "@angular/core";
+import { ViewListener } from "./view-listener";
+import { DestroyRef, Injectable, computed, inject, signal } from "@angular/core";
 import {
-  Unsubscribe,
   collection,
   doc,
   getDoc,
@@ -125,7 +125,7 @@ export class ReturnsService {
   private businessScope = inject(BusinessScopeService);
   private inventory = inject(InventoryService);
   private features = inject(FeatureFlagsService);
-  private unsubscribe: Unsubscribe | null = null;
+  private listener = new ViewListener(() => this.rows.set([]));
   private rows = signal<ReturnRecord[]>([]);
 
   returns = computed(() => {
@@ -137,22 +137,24 @@ export class ReturnsService {
   /** Devoluciones registradas sin ingreso a inventario, pendientes de conteo físico. */
   unverifiedInventory = computed(() => this.returns().filter((row) => row.status === "inventory_unverified"));
 
-  watch(): void {
-    if (this.unsubscribe) return;
-    this.unsubscribe = onSnapshot(
-      query(this.colRef, where("business_id", "in", this.businessScope.availableBusinessIds())),
-      (snap) => {
-        const rows = snap.docs
-          .map((entry) => this.normalize(entry.id, entry.data() as Record<string, unknown>))
-          .sort((a, b) => this.toMillis(b.updated_at || b.created_at) - this.toMillis(a.updated_at || a.created_at));
-        this.rows.set(rows);
-      },
-    );
+  watch(owner: DestroyRef): void {
+    this.listener.watch(owner, this.businessScope.readSession(), (current, failed) => {
+      return onSnapshot(
+        query(this.colRef, where("business_id", "in", this.businessScope.availableBusinessIds())),
+        (snap) => {
+          if (!current()) return;
+          const rows = snap.docs
+            .map((entry) => this.normalize(entry.id, entry.data() as Record<string, unknown>))
+            .sort((a, b) => this.toMillis(b.updated_at || b.created_at) - this.toMillis(a.updated_at || a.created_at));
+          this.rows.set(rows);
+        },
+        failed,
+      );
+    });
   }
 
   stop(): void {
-    this.unsubscribe?.();
-    this.unsubscribe = null;
+    this.listener.stop();
   }
 
   async registerReturn(input: RegisterReturnInput): Promise<ReturnRecord> {

@@ -1,5 +1,5 @@
 
-import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, ElementRef, inject, signal, viewChild } from "@angular/core";
+import { DestroyRef, afterRenderEffect, ChangeDetectionStrategy, Component, computed, ElementRef, inject, signal, viewChild } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { ActivatedRoute, Router } from "@angular/router";
 import { AuthzService } from "../../core/authz.service";
@@ -1044,8 +1044,10 @@ export default class AdministracionPage {
       .sort((a, b) => this.compareDrilldownRows(a, b, sort));
   });
 
+  private readonly destroyRef = inject(DestroyRef);
+
   constructor() {
-    this.returnsService.watch();
+    this.returnsService.watch(this.destroyRef);
     this.restoreReturnContextFromQuery();
     this.reload().catch(() => null);
   }
