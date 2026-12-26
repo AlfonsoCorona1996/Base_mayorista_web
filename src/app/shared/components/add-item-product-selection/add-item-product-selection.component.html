@@ -5,7 +5,7 @@
   [attr.inert]="imageGalleryOpen() || imagePreviewUrl() ? '' : null"
 >
   <div class="selection__eyebrow">
-    <span class="material-symbols-rounded" aria-hidden="true">check_circle</span>
+    <svg class="selection__icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M7 12l3 3 7-7"/></svg>
     Producto seleccionado
   </div>
 
@@ -23,7 +23,7 @@
         </button>
       } @else {
         <div class="selection__image-placeholder" aria-hidden="true">
-          <span class="material-symbols-rounded">image_not_supported</span>
+          <svg class="selection__icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18M3 8v11a2 2 0 0 0 2 2h12M8 3h11a2 2 0 0 1 2 2v11M3 17l6-6"/></svg>
         </div>
       }
 
@@ -63,7 +63,7 @@
 
     @if (allowChangeProduct()) {
       <button type="button" class="selection__change" [disabled]="saving()" (click)="changeProduct.emit()">
-        <span class="material-symbols-rounded" aria-hidden="true">swap_horiz</span>
+        <svg class="selection__icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h18l-4-4M21 16H3l4 4"/></svg>
         Cambiar producto
       </button>
     }
@@ -121,7 +121,7 @@
         [disabled]="saving()"
         (click)="openEditor()"
       >
-        <span class="material-symbols-rounded" aria-hidden="true">add</span>
+        <svg class="selection__icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M4 12h16"/></svg>
         {{ activeOption() ? "Editar opción" : "Agregar talla o color" }}
       </button>
     </div>
@@ -270,7 +270,7 @@
 
   @if (liveMessage()) {
     <p class="selection__success" role="status">
-      <span class="material-symbols-rounded" aria-hidden="true">check_circle</span>
+      <svg class="selection__icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M7 12l3 3 7-7"/></svg>
       {{ liveMessage() }}
     </p>
   }
