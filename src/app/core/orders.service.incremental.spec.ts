@@ -1,3 +1,4 @@
+import { dashboardOrders } from "../features/dashboard/dashboard-orders";
 import { WritableSignal, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { UserAdminApiService } from "../services/user-admin-api.service";
@@ -137,6 +138,98 @@ describe("OrdersService - snapshots incrementales (R2)", () => {
     window.localStorage.removeItem("bm.perf-metrics");
     delete (window as unknown as { bmPerf?: unknown }).bmPerf;
   });
+
+  async function enterDashboard() {
+    const full = await start(4);
+    const local = TestBed.runInInjectionContext(() => new OrdersService());
+    const load = spyOn(local, "loadFromFirestore").and.callThrough();
+    const loaded = () => load.calls.mostRecent().returnValue;
+    let destroyed = false;
+    let cleanup = () => {};
+    const panel = dashboardOrders(service, local, {
+      get destroyed() { return destroyed; },
+      onDestroy(fn) { cleanup = fn; return () => {}; },
+    });
+    await panel.loadFromFirestore();
+    return { full, panel, loaded, leave: () => {
+      destroyed = true;
+      cleanup();
+      local.stopListening();
+    }};
+  }
+
+  it("Inicio conserva los datos hasta verificar el relevo y Pedidos recupera todo", async () => {
+    setup();
+    const { full, panel, loaded } = await enterDashboard();
+    jasmine.clock().tick(4999);
+    expect(source.listeners.length).toBe(1);
+    jasmine.clock().tick(1);
+    expect(panel.list().length).toBe(4);
+    expect(full.unsubscribed).toBeFalse();
+    source.listeners[1].emit([]);
+    await loaded();
+    expect(full.unsubscribed).toBeTrue();
+    expect(panel.list()).toEqual([]);
+    expect(service.syncState()).toBe("idle");
+    const reload = service.loadFromFirestore();
+    world.emit(source.listeners[2]);
+    await reload;
+    expect(service.list().length).toBe(4);
+    expect(panel.list()).toEqual([]);
+  });
+
+  it("tras un fallo de la consulta completa, Inicio reintenta solo con la local", async () => {
+    setup();
+    const { full, panel, loaded } = await enterDashboard();
+    full.error(new Error("offline"));
+    expect(panel.syncState()).toBe("error");
+    const retry = panel.loadFromFirestore();
+    expect(loaded()).toBeDefined();
+    source.listeners[1].emit([]);
+    await retry;
+    expect(panel.syncState()).toBe("server");
+    expect(service.hasCurrentListener()).toBeFalse();
+  });
+
+  it("una salida breve no vuelve a consultar pedidos", async () => {
+    setup();
+    const { leave, full } = await enterDashboard();
+    leave();
+    jasmine.clock().tick(6000);
+    expect(source.listeners.length).toBe(1);
+    expect(full.unsubscribed).toBeFalse();
+  });
+
+  it("salir durante la verificación impide cerrar el historial", async () => {
+    setup();
+    const { leave, full, loaded } = await enterDashboard();
+    jasmine.clock().tick(5000);
+    leave();
+    source.listeners[1].emit([]);
+    await loaded();
+    expect(full.unsubscribed).toBeFalse();
+    expect(service.list().length).toBe(4);
+  });
+
+  for (const reason of ["error", "otra pantalla", "escritura pendiente", "caché"]) {
+    it("mantiene el historial durante el relevo por " + reason, async () => {
+      setup();
+      const { full, panel, loaded } = await enterDashboard();
+      jasmine.clock().tick(5000);
+      if (reason === "otra pantalla") await service.loadFromFirestore();
+      if (reason === "escritura pendiente") {
+        world.patch(orderId(0), {}, true);
+        world.emit(full);
+      }
+      if (reason === "caché") world.emit(full, true);
+      if (reason === "error") source.listeners[1].error(new Error("offline"));
+      else source.listeners[1].emit([]);
+      await loaded();
+      expect(full.unsubscribed).toBeFalse();
+      expect(source.listeners[1].unsubscribed).toBeTrue();
+      expect(panel.list().length).toBe(4);
+    });
+  }
 
   it("libera el arranque pendiente y rechaza callbacks tras cambiar de negocios", async () => {
     setup();

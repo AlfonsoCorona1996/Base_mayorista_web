@@ -1,4 +1,5 @@
-import { inject } from "@angular/core";
+import { DASHBOARD_ORDERS, type DashboardOrders } from "../../core/smart-alerts.service";
+import { computed, DestroyRef, inject, signal } from "@angular/core";
 import { collection, getCountFromServer, query, where } from "firebase/firestore";
 import { FIRESTORE } from "../../core/firebase.providers";
 import { ORDERS_SNAPSHOT_SOURCE, OrdersService, type OrdersSnapshotSource, type OrdersSnapshotEvent } from "../../core/orders.service";
@@ -114,17 +115,52 @@ export function dashboardSource(
   };
 }
 
+/** Los retornos breves a Inicio reutilizan el historial. Para estancias largas
+ * se espera la cobertura del servidor antes de liberar el historial compartido. */
+export function dashboardOrders(
+  shared: OrdersService, local: OrdersService, destroy: DestroyRef,
+): DashboardOrders {
+  if (!shared.hasCurrentListener()) return local;
+  const active = signal(shared);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  destroy.onDestroy(() => clearTimeout(timer));
+  return {
+    list: computed(() => active().list()),
+    syncState: computed(() => active().syncState()),
+    async loadFromFirestore() {
+      if (destroy.destroyed) return;
+      if (active() === local || !shared.hasCurrentListener()) {
+        clearTimeout(timer);
+        active.set(local);
+        return local.loadFromFirestore();
+      }
+      const loading = shared.loadFromFirestore();
+      const release = shared.captureHistoryRelease();
+      await loading;
+      if (destroy.destroyed || !shared.hasCurrentListener()) return;
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        if (destroy.destroyed || shared.syncState() !== "server") return;
+        await local.loadFromFirestore();
+        if (destroy.destroyed || active() === local) return;
+        if (local.syncState() === "server" && release()) active.set(local);
+        else local.stopListening();
+      }, 5000);
+    },
+  };
+}
+
 /** Nunca entregar datos parciales al servicio compartido de Pedidos, Finanzas o Historial. */
 export const dashboardOrdersProviders = [
   {
     provide: ORDERS_SNAPSHOT_SOURCE,
     useFactory: () => dashboardSource(inject(ORDERS_SNAPSHOT_SOURCE, { skipSelf: true })),
   },
+  OrdersService,
   {
-    provide: OrdersService,
-    useFactory: () => {
-      const shared = inject(OrdersService, { skipSelf: true });
-      return shared.hasCurrentListener() ? shared : new OrdersService();
-    },
+    provide: DASHBOARD_ORDERS,
+    useFactory: () => dashboardOrders(
+      inject(OrdersService, { skipSelf: true }), inject(OrdersService), inject(DestroyRef),
+    ),
   },
 ];

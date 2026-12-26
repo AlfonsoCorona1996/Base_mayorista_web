@@ -557,6 +557,8 @@ export class OrdersService {
   private unsubscribeOrders?: Unsubscribe;
   private firstSnapshotPromise: Promise<void> | null = null;
   private listenerSequence = 0;
+  private loadRequests = 0;
+  private pendingWrites = false;
   private listeningKey: string | null = null;
   private releaseFirst?: () => void;
 
@@ -574,6 +576,18 @@ export class OrdersService {
 
   hasCurrentListener(): boolean {
     return !!this.unsubscribeOrders && this.listeningKey === this.readKey();
+  }
+
+  /** Una nueva petición de historial, incluso sobre la misma escucha, invalida el relevo. */
+  captureHistoryRelease(): () => boolean {
+    const requests = this.loadRequests;
+    const generation = this.listenerSequence;
+    return () => {
+      if (requests !== this.loadRequests || generation !== this.listenerSequence ||
+          !this.hasCurrentListener() || this.syncState() !== "server" || this.pendingWrites) return false;
+      this.stopListening();
+      return true;
+    };
   }
 
   list = computed(() => {
@@ -596,6 +610,7 @@ export class OrdersService {
    * usan en Promise.all). El fallo queda en `loadError` y `syncState === "error"`.
    */
   async loadFromFirestore(): Promise<void> {
+    this.loadRequests++;
     if (this.hasCurrentListener()) return this.firstSnapshotPromise ?? undefined;
     if (this.listeningKey !== null && this.listeningKey !== this.readKey()) this.stopListening();
     this.listeningKey = this.readKey();
@@ -628,6 +643,7 @@ export class OrdersService {
         (event) => {
           // Un callback de un listener ya reemplazado no debe pisar datos nuevos.
           if (!isCurrent()) return;
+          this.pendingWrites = event.hasPendingWrites;
           // Si solo cambió la metadata (caché -> servidor) no se re-normalizan los pedidos.
           if (!hasSnapshot || event.changes.length > 0) {
             this.applySnapshot(event, !hasSnapshot, index, pendingIds, loadId, originNavigationId);
