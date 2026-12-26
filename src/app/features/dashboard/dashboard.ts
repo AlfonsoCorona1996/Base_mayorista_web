@@ -1,3 +1,4 @@
+import { markBoot } from "../../core/boot-trace";
 import { Component, ChangeDetectionStrategy, inject, OnInit, signal } from "@angular/core";
 import { RouterLink, Router } from "@angular/router";
 import { CurrencyPipe, DatePipe, NgClass } from "@angular/common";
@@ -115,14 +116,20 @@ export default class DashboardPage implements OnInit {
   };
 
   async ngOnInit(): Promise<void> {
+    markBoot("dashboard");
     this.loading.set(true);
     try {
       await Promise.all([
-        this.ordersSvc.loadFromFirestore(),
-        this.customersSvc.loadFromFirestore(),
-        this.routesSvc.loadFromFirestore(),
+        this.ordersSvc.loadFromFirestore().then(() => markBoot("orders")),
+        this.customersSvc.loadFromFirestore().then(() => markBoot("customers")),
+        this.routesSvc.loadFromFirestore().then(() => markBoot("routes")),
       ]);
+      markBoot("insights");
       await this.loadMarketInsightsLatest();
+      markBoot(this.ordersSvc.syncState() === "error" ? "data_error" : "ready");
+    } catch (error) {
+      markBoot("data_error");
+      throw error;
     } finally {
       this.loading.set(false);
     }

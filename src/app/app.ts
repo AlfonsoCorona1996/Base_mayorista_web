@@ -1,5 +1,6 @@
+import { markBoot } from "./core/boot-trace";
 import { Component, signal, ChangeDetectionStrategy, inject } from '@angular/core';
-import { NavigationCancel, NavigationEnd, NavigationError, Router, RouterOutlet } from '@angular/router';
+import { NavigationCancel, NavigationCancellationCode, NavigationEnd, NavigationError, Router, RouterOutlet } from '@angular/router';
 import { SwUpdate, VersionReadyEvent } from '@angular/service-worker';
 import { filter, take } from 'rxjs';
 import { firebaseSmokeTest } from "./core/firebase.smoketest";
@@ -19,6 +20,7 @@ export class App {
   private readonly swUpdate = inject(SwUpdate, { optional: true });
 
   constructor() {
+    markBoot("angular");
     if (!bootedOnLightweightPublicPath()) {
       firebaseSmokeTest();
       initFirestoreConnectivityResume();
@@ -31,6 +33,19 @@ export class App {
         take(1),
       )
       .subscribe(() => this.dismissBootSkeleton());
+
+    // El registro sigue las redirecciones sin cambiar cuándo se retira el esqueleto.
+    this.router.events.pipe(
+      filter(event => event instanceof NavigationEnd || event instanceof NavigationError ||
+        (event instanceof NavigationCancel && event.code !== NavigationCancellationCode.Redirect &&
+          event.code !== NavigationCancellationCode.SupersededByNewNavigation)),
+      take(1),
+    ).subscribe(event => {
+      if (event instanceof NavigationEnd) {
+        markBoot("navigation");
+        if (!/^\/main\/dashboard\/?(?:[?#;]|$)/.test(event.urlAfterRedirects)) markBoot("ready");
+      } else markBoot("navigation_error");
+    });
   }
   protected readonly title = signal('admin-web');
 
@@ -45,18 +60,22 @@ export class App {
   private setupServiceWorkerUpdates(): void {
     if (!this.swUpdate?.isEnabled) return;
 
+    const reloadForUpdate = () => {
+      markBoot("update_reload");
+      document.location.reload();
+    };
     let updateReady = false;
 
     this.swUpdate.versionUpdates
       .pipe(filter((event): event is VersionReadyEvent => event.type === 'VERSION_READY'))
       .subscribe(() => {
         updateReady = true;
-        if (document.visibilityState === 'hidden') document.location.reload();
+        if (document.visibilityState === 'hidden') reloadForUpdate();
       });
 
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') {
-        if (updateReady) document.location.reload();
+        if (updateReady) reloadForUpdate();
         return;
       }
       this.swUpdate?.checkForUpdate().catch(() => undefined);

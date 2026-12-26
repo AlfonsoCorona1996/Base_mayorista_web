@@ -4,6 +4,13 @@ Todos los cambios relevantes del frontend se documentan aquí. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa
 [Versionado Semántico](https://semver.org/lang/es/).
 
+## [2.8.1] - 2026-12-26
+
+### Añadido
+
+- Diagnóstico local del arranque administrativo (FIX 25A). En la consola de la misma pestaña, `window.bmBoot?.report()` muestra las primeras marcas en milisegundos del intento actual y el anterior. Se registran códigos y tiempos, sin datos del pedido ni llamadas de telemetría.
+- `update_reload` identifica la recarga por actualización durante el arranque. `left` indica salida antes de completar la carga. `incomplete` indica que faltó el evento final y no permite atribuir la causa a Safari. Si se pierde la sesión del navegador puede faltar el intento anterior.
+
 ## [2.5.0] - 2026-11-19
 
 ### Añadido
