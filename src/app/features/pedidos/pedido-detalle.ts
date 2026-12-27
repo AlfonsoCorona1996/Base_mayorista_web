@@ -56,7 +56,7 @@ import { VisualViewportSheet } from "../../shared/visual-viewport-sheet";
 import { AuthzService } from "../../core/authz.service";
 import { AuthService } from "../../core/auth.service";
 import { DispatchOrderRow, RouteRunDoc, RouteRunsService } from "../../services/route-runs.service";
-import { computeDiscountPctFromPrices, resolveSalesNoteDiscountPct, SalesNoteRenderService } from "./sales-note-render.service";
+import { computeDiscountPctFromPrices, resolveSalesNoteDiscountPct, SalesNoteRenderService, salesNoteOrderDate } from "./sales-note-render.service";
 import { CustomerFollowupsService } from "../../core/customer-followups.service";
 import { ShipmentBusinessSummary, ShipmentItem, ShipmentsService } from "../../core/shipments.service";
 import { OperationalExpenseReport, OperationalExpenseReportsService } from "../../core/operational-expense-reports.service";
@@ -5825,6 +5825,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     }
 
     return this.salesNoteRender.buildSalesNoteImage({
+      orderDate: salesNoteOrderDate(order),
       orderId: order.order_id,
       businessId: this.orderBusinessId(order),
       customerName: this.customerName(order),

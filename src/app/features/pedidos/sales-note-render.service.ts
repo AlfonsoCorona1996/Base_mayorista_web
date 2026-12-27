@@ -1,5 +1,21 @@
+import type { Order } from "../../core/orders.service";
 import { Injectable } from "@angular/core";
 import { BusinessId, normalizeBusinessId } from "../../core/rbac.constants";
+
+export function salesNoteOrderDate(order: Pick<Order, "created_at" | "audit_created_at">): string {
+  // El servicio puede completar created_at con la hora actual si falta el dato original.
+  const raw = order.audit_created_at === undefined ? order.created_at : order.audit_created_at;
+  if (!raw) return "Fecha no disponible";
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(raw);
+  const date = new Date(raw);
+  if (!Number.isFinite(date.getTime())) return "Fecha no disponible";
+  return date.toLocaleDateString("es-MX", {
+    timeZone: dateOnly ? "UTC" : "America/Mexico_City",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+}
 
 export function salesNoteLogoUrl(businessId: BusinessId | null | undefined): string {
   return normalizeBusinessId(businessId || "bm") === "catalogo"
@@ -62,7 +78,7 @@ export type BuildSalesNoteImageInput = {
   discountAmount: number;
   shippingFee?: number;
   balanceDue: number;
-  date?: Date;
+  orderDate: string;
   logoUrl?: string;
   resolveRowImage?: (row: SalesNoteRenderRow) => Promise<HTMLImageElement | null>;
 };
@@ -161,12 +177,7 @@ export class SalesNoteRenderService {
 
     y += HDR_H + HDR_GAP;
 
-    const dateValue = input.date instanceof Date ? input.date : new Date();
-    const dateText = dateValue.toLocaleDateString("es-MX", {
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-    });
+    const dateText = input.orderDate;
     const row2Baseline = y + 62;
 
     ctx.fillStyle = "#6b87a4";
