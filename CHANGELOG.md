@@ -4,6 +4,13 @@ Todos los cambios relevantes del frontend se documentan aquí. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa
 [Versionado Semántico](https://semver.org/lang/es/).
 
+## [2.8.2] - 2026-12-27
+
+### Corregido
+
+- Pedidos en móvil. La cabecera se desplaza con el contenido para evitar que el desenfoque cubra el detalle durante el empaque.
+- Las notas de venta individuales y por lote muestran la fecha de creación de cada pedido en horario del centro de México. Si falta la fecha original, indican «Fecha no disponible».
+
 ## [2.8.1] - 2026-12-26
 
 ### Añadido
