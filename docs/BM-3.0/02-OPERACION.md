@@ -4,16 +4,14 @@
 
 ## Bloque 1 · Operación confirmada el 27 de diciembre
 
-El equipo elige en el momento qué pedidos salen. Que haya más entregas en la zona favorece una salida parcial. Si la clienta pidió expresamente recibir todo junto, se respeta esa instrucción aunque la ruta pase por su zona. Aceptar parciales permite considerar una salida, sin obligar a enviarla.
+El equipo elige en el momento qué pedidos, renglones y cantidades salen. La preferencia de la clienta y otros pedidos en su zona orientan la decisión. [Guía de corrección y permisos](02-CORRECCIONES.md).
 
-| Situación confirmada | Implicación para el diseño | Decisión aún abierta |
+| Situación | Criterio de operación | Pendiente de diseño |
 |---|---|---|
-| D01 | ¿Qué debe estar completo para salir? | Delimitar por solicitud, grupo acordado o expediente. Resolver la preferencia desconocida | Ventas y reparto |
-| D02 | ¿Cuándo puede cambiar la destinataria? | Definir autorizaciones, etapa límite y seguimiento de la primera clienta. Sin prioridad automática aprobada | Compras |
-| D07 | ¿Cuándo termina la búsqueda del faltante? | Separar espera de cierre definitivo y acordar cómo afecta a una entrega completa | Compras y ventas |
-| D10 · Una caja empacada puede quedarse sin salida | Distinguir empaque, salida física y entrega. Conservar la relación de las piezas con la caja | Qué se conserva al reprogramar y cómo se maneja una salida que regresa |
-
-**Escenario para validar.** Una clienta pide todo junto el lunes. El jueves añade una prenda que tarda dos semanas. El viernes ya llegó todo lo del lunes y hay ruta. La selección depende del alcance que la clienta dio a «todo junto». No se ha elegido una regla automática.
+| D01 · Entregas | Seleccionar todo, parte o esperar, sin configurar una preferencia para continuar | Probar el aviso de entrega conjunta |
+| D02 · Apartados | Administración puede reasignar la pieza y corregir la clienta. Mostrar el efecto en ambas solicitudes | Validar permisos ordinarios y anticipos |
+| D07 · Faltantes | Distinguir en espera y negada. Mantener las negadas consultables para volver a ofrecer | Validar el seguimiento si se recupera disponibilidad |
+| D10 · Ruta suspendida | Empacar, salir y entregar son hechos distintos | Probar reprogramación conservando la caja o corrigiéndola |
 
 ## Ejemplo de aceptación
 
@@ -33,21 +31,21 @@ Control final de $750 entre anticipo y cobros. Si el proveedor solo promete las 
 
 - Una clienta tiene solicitudes por negocio. Cada renglón conserva cantidad, variante, precio acordado, fecha de origen, vendedora y referencia de captura.
 - Una entrega agrupa cantidades de uno o más renglones compatibles. Cada asignación enlaza origen y entrega. Reservar, empacar y despachar describen etapas de las mismas piezas.
-- Para una solicitud sin devoluciones, cantidad solicitada = entregada + cancelada + pendiente de entregar. La pendiente incluye lo asignado que aún no se entregó. La cantidad asignable excluye las piezas ya comprometidas.
+- Para una solicitud sin devoluciones, cantidad solicitada = entregada + cancelada + negada fuera de seguimiento activo + pendiente de entregar. Una pieza negada que se sigue buscando se cuenta solo entre las pendientes. La pendiente incluye lo asignado que aún no se entregó. La cantidad asignable excluye las piezas ya comprometidas.
 - Una sustitución cierra explícitamente la cantidad reemplazada y enlaza su reemplazo. Una devolución posterior genera un movimiento independiente sin reabrir la nota ni cambiar el mes cerrado.
 - La bitácora debe distinguir actor, fecha, etapa y cantidad aunque el motivo de una adición sea opcional.
 
-## Decisiones abiertas, por orden de impacto
+## Decisiones y detalles por validar
 
 | ID | Pregunta | Recomendación para probar | Quién valida |
 |---|---|---|---|
-| D01 | ¿Qué debe estar completo para salir? | Delimitar por solicitud, grupo acordado o expediente. Resolver la preferencia desconocida | Ventas y reparto |
-| D02 | ¿Cuándo puede cambiar la destinataria? | Definir autorizaciones, etapa límite y seguimiento de la primera clienta. Sin prioridad automática aprobada | Compras |
+| D01 | ¿Qué enviar? | Decidir al preparar la salida. Mostrar preferencia sin impedir una excepción | Ventas y reparto |
+| D02 | ¿Quién reasigna? | Ofrecer corrección administrativa en cualquier etapa. Validar permisos ordinarios y el efecto en ambas cuentas | Compras |
 | D03 | ¿Se puede sumar una pieza en empaque? | Antes de asignar ruta, recalcular nota y exigir empaque de lo agregado a esa entrega. Tras asignar ruta, preparar otra entrega salvo reapertura autorizada | Empaque y reparto |
 | D04 | ¿Cómo repartir anticipos y promociones? | Mostrar saldo y asignación antes de confirmar. Distinguir anticipo específico de crédito general. Definir umbral de promoción por nota o solicitud | Administración |
 | D05 | ¿Qué hacer si nunca llega? | Responsable y fecha de seguimiento. Escalar sin cancelar automáticamente, ofrecer sustitución o cancelación y resolver anticipos | Compras y ventas |
 | D06 | ¿Cómo combinar BM y Catálogo? | Vista unificada con separación operativa y financiera por negocio hasta validar compatibilidad | Dirección |
-| D07 | ¿Cuándo termina la búsqueda del faltante? | Separar espera de cierre definitivo y acordar cómo afecta a una entrega completa | Compras y ventas |
+| D07 | ¿Cómo seguir una negada? | Conservarla en el expediente y permitir volver a ofrecer sin reservar ni cobrar automáticamente | Compras y ventas |
 | D08 | ¿Qué fecha muestra una nota con varias solicitudes? | Creación del pedido de entrega como fecha principal y origen por renglón. Fechas financieras independientes | Ventas y administración |
 | D09 | ¿Qué podría revisar la empleada si se autoriza la integración de IA? | Identificar clienta, comprobar duplicados y validar captura BM. Reservar decisiones de compra y conciliación a sus responsables | Dirección y operación |
 | D10 | ¿Qué pasa si la caja no sale o regresa? | Definir por separado reserva, caja, nota, ruta y nueva mercancía | Empaque y reparto |

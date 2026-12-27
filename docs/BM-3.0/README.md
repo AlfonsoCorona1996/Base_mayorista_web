@@ -6,6 +6,10 @@ Actualizado el 27 de diciembre de 2026 · Propuesta en revisión · Fase 02 inic
 
 BM 3.0 es el nombre de la iniciativa. Web, API y contratos mantienen su [versionado independiente](../VERSIONING.md).
 
+## Regla transversal · Libertad de operación y corrección
+
+El equipo selecciona piezas y cantidades al preparar cada salida. Preferencias, fechas y rutas sirven para decidir. La aplicación protege la consistencia de inventario y dinero y ofrece una vía de corrección administrativa en cada etapa. Revisar la [guía de acciones y correcciones](02-CORRECCIONES.md) antes de diseñar pantallas, permisos y pruebas.
+
 ## Condición de diseño · Asistente en beta
 
 La operación de BM 3.0 debe funcionar con la IA apagada, lenta o equivocada. El equipo puede capturar una solicitud manual, gestionar faltantes, recibir, empacar, entregar, cobrar y procesar devoluciones sin esperar al asistente. El primer prototipo y el primer piloto operativo deben demostrar el recorrido manual completo.
@@ -67,3 +71,4 @@ Los pedidos abiertos de 2.x terminarían en su flujo original. Antes del piloto 
 
 Cada revisión debe indicar fecha, responsable, evidencia y preguntas abiertas. Para decisiones aceptadas registrar en decisions/ el contexto, alternativas, motivo, impacto, fecha y quién aprobó. Vincular los PR de ambos repositorios por requisito. Mantener datos reales de clientas, chats, credenciales y evidencia sin anonimizar fuera de GitHub.
 | 2026-12-27 | [Fase 02 · Bloque 1](02-OPERACION.md#bloque-1--operación-confirmada-el-27-de-diciembre). Selección por zona, cambios de destinataria, búsqueda y ruta suspendida. TC27–TC30 diseñados | Precisar alcance de entrega completa, condiciones de reasignación, cierre del faltante y reprogramación antes de aprobar D01, D02, D07 y D10 |
+| 2026-12-27 | [Decisión de diseño sobre flexibilidad](02-CORRECCIONES.md). Se corrigen TC12 y TC27 y se proponen TC31–TC38 | Probar selección parcial, negadas y corrección de caja sin depender de IA |
