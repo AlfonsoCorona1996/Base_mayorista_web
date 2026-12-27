@@ -49,11 +49,15 @@ P0 bloquea el piloto manual. P0-IA bloquea únicamente la futura integración as
 | R41 · Regreso de variante | P1 | TC41 · Consultar artículo antes negado y otro similar de distinta marca | Grupos distintos, visible la diferencia. Sin contacto ni reserva automáticos, respetar rechazo |
 | R42 · Dos etiquetas 1/1 | P0 | TC42 · Reprogramar A de la semana pasada y sumar B de otro pedido | Una visita con dos bolsas identificadas. Sin ordinal antiguo visible después del reetiquetado |
 | R43 · Llegada anticipada | P0 | TC43 · Añadir a bolsa existente o abrir una segunda para la misma nota | Una o dos bolsas según elección. Actualizar impresiones afectadas. Cobrar una sola vez |
-| R44 · Control de carga | P0 | TC44 · Leer A dos veces y luego una bolsa de otra visita | Sigue faltando B. Mostrar el código faltante y ofrecer corrección |
+| R44 · Control de carga | P0 | TC44 · Cotejar A dos veces y luego una bolsa de otra visita en la hoja impresa | La casilla de B sigue vacía. Identificar la faltante por código sin usar celular |
 | R45 · Cambio tardío | P0 | TC45 · Tras numerar dos bolsas, añadir C o retirar B | Lista revisada y marcas antiguas identificadas para sustitución. Sin renumerar en silencio después de partir |
 | R46 · Sin escáner | P0 | TC46 · Cotejar dos códigos con hoja de salida y entregar solo una bolsa | Identificar cuál sigue en custodia. Sin cierre ficticio de la segunda |
 | R47 · Otra visita | P0 | TC47 · Misma clienta con tres bolsas, una destinada a otra dirección o semana | Solo las dos seleccionadas para esta visita integran su total |
 | R48 · Venta bajo costo | P0 | TC48 · Bajar venta por debajo del costo y comparar perfiles | Advertencia, autorización y trazabilidad según política vigente. Sin alterar precios ajenos |
+| R49 · Apartado temprano | P0 | TC49 · Imprimir con una sudadera y cantidades finales desconocidas. Añadir dos prendas tras el corte | Nombre legible y mismo código, sin ordinal ni conteo fijo. Tres prendas, bolsa abierta, sin nota ni salida automática |
+| R50 · Reimpresión | P0 | TC50 · Simular papel agotado y reintentar la etiqueta de la misma bolsa | Un ID y una bolsa. No duplicar reserva, prenda ni salida |
+| R51 · Carga sin pantalla | P0 | TC51 · Preparar de noche dos bolsas para cargar y una retenida. Entregar solo papel al repartidor | La hoja identifica las dos correctas y permite detectar una ausente. La retenida sigue en almacén |
+| R52 · Cambio después de imprimir | P0 | TC52 · Añadir una pieza a una bolsa abierta y luego abrir otra para la visita | La primera conserva su identificación. Sustituir la hoja y marcas afectadas si cambia la composición de la visita |
 
 ## Cómo validar
 
