@@ -23,6 +23,11 @@ P0 bloquea el piloto. P1 requiere revisión y seguimiento. Los identificadores d
 | R15 · Recepción física | P0 | TC15 · Confirmar tres, recibir dos, repetir comprobante y recibir una con otro comprobante | Ingresos de 2, 0 y 1. Reservas acumuladas 2, 2 y 3. Nada se puede empacar dos veces |
 | R16 · Edición simultánea | P0 | TC16 · Dos sesiones modifican la cantidad del mismo artículo y guardan cajas distintas | Preservar ambas intenciones o mostrar conflicto recuperable. Nunca perder una caja silenciosamente |
 | R17 · Recuperación | P0 | TC17 · Interrumpir tras confirmar en servidor el alta reservada, antes de recibir respuesta | Consultar el resultado y mantener una sola reserva vinculada. Si hubo rechazo definitivo, liberar solo esa reserva |
+| R18 · IA y expediente | P0 | TC18 · Reprocesar la misma solicitud, cambiar revisión y comparar con captura manual de la misma variante | Un vínculo por origen. Mostrar posibles coincidencias. Dos confirmadas de tres y ninguna negada dejan una esperando confirmación |
+| R19 · Permiso de revisión | P0 | TC19 · Probar perfil actual, revisor propuesto y consulta en BM y Catálogo | Solo se realizan tareas autorizadas en el negocio permitido, sin ampliar permisos financieros |
+| R20 · Ruta vigente | P0 | TC20 · Abrir salida por $500 y abonar $200 desde otra sesión antes de aceptarla | Saldo de $300 o conflicto explícito. Parada y total de ruta conciliados |
+| R21 · Cobro reportado | P0 | TC21 · Reportar $200, abonar otros $100 y cortar conexión durante rechazo del primero. En otra ejecución confirmar dos veces | Rechazo conserva los $100 y revierte solo $200. Confirmación reconoce $200 una sola vez en caja |
+| R22 · Nota consolidada | P0 | TC22 · Combinar solicitudes de dos fechas y reimprimir. Aplicar anticipo y crédito del ejemplo de controles | Fechas de origen intactas y fecha principal según D08. Conciliar $750 con $650 de efectivo incluido anticipo y $100 de crédito |
 
 ## Cómo validar
 
@@ -44,3 +49,9 @@ Web 365707f · Node 24.24.0 · Jasmine Core con esbuild en memoria · **32 prueb
 Incluyen el reconocimiento de recepción parcial, el bloqueo de cierre por sincronización pendiente y la separación de la devolución posterior de la venta original. Son pruebas de lógica de 2.x. No acreditan la captura física de cantidades en la interfaz ni la ejecución de TC01–TC17 de BM 3.0.
 
 El intento con Karma no ejecutó pruebas por falta del binario Chromium. Quedan pendientes en navegador las cinco suites y las de order-closure y orders.service.incremental, además del recorrido móvil y la integración con API y Firestore.
+
+## Revisión del 27 de diciembre de 2026
+
+**70 pruebas de lógica aprobadas, cero fallos** en Node 24.24.0 con Jasmine Core y esbuild en memoria. El total incluye las 32 anteriores y 38 casos de period-return-adjustments, profit-audit, product-sales y finance-ledger. Se usó el árbol Web 2.8.1. Los nueve archivos de pruebas y los módulos de cálculo revisados no figuran entre los cambios del hotfix 2.8.2. No se ejecutó la suite completa en esa versión.
+
+Se midieron por separado [normalizaciones del índice](01-CONTROLES.md) con 50, 1,000 y 5,000 pedidos ficticios. TC01–TC22 son escenarios de aceptación diseñados para BM 3.0 y permanecen pendientes de ejecución integral.

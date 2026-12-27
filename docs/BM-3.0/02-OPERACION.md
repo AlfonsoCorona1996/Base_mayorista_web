@@ -35,6 +35,8 @@ Control final de $750 entre anticipo y cobros. Si el proveedor solo promete las 
 | D05 | ¿Qué hacer si nunca llega? | Responsable y fecha de seguimiento. Escalar sin cancelar automáticamente, ofrecer sustitución o cancelación y resolver anticipos | Compras y ventas |
 | D06 | ¿Cómo combinar BM y Catálogo? | Vista unificada con separación operativa y financiera por negocio hasta validar compatibilidad | Dirección |
 | D07 | ¿Qué ocurre con una unidad no confirmada o no recibida? | [Separar espera, agotado y cancelación](01-TRAZADO.md). Capturar cuántas llegaron hoy, conservando el faltante | Compras y ventas |
+| D08 | ¿Qué fecha muestra una nota con varias solicitudes? | Creación del pedido de entrega como fecha principal y origen por renglón. Fechas financieras independientes | Ventas y administración |
+| D09 | ¿Qué puede revisar la empleada en IA? | Identificar clienta, comprobar duplicados y validar captura BM. Reservar decisiones de compra y conciliación a sus responsables | Dirección y operación |
 
 ## Primer prototipo móvil previsto
 

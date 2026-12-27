@@ -6,6 +6,8 @@ Referencias de main al iniciar la revisión. [Web 2.8.1](https://github.com/Alfo
 
 **Ampliación de la revisión.** Consultar el [trazado de solicitudes, mercancía y dinero](01-TRAZADO.md) para los escenarios de recepción parcial y los controles por verificar.
 
+**27 de diciembre.** Ver [controles entre IA, operación y caja](01-CONTROLES.md) para la revisión del hotfix 2.8.2, diferencias de cantidades, permisos, rutas y ensayos locales.
+
 ## Hallazgos verificables
 
 | Punto | Evidencia | Consecuencia y verificación pendiente |

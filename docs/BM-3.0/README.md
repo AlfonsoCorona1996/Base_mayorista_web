@@ -1,6 +1,6 @@
 # Base Mayorista 3.0 · Plan maestro v1.0
 
-26 de diciembre de 2026 · Propuesta en revisión · Fase 01 en curso
+Actualizado el 27 de diciembre de 2026 · Propuesta en revisión · Fase 01 en curso
 
 **Resultado esperado.** Si una clienta pide tres sábanas y solo llegan dos, el equipo podrá entregar y cobrar dos. La tercera seguirá visible tanto en su expediente como en la lista de pendientes, con responsable, antigüedad y siguiente acción. Cuando llegue, se podrá incluir junto con productos nuevos sin copiar la solicitud ni reabrir la nota anterior.
 
@@ -56,5 +56,6 @@ Los pedidos abiertos de 2.x terminarían en su flujo original. Antes del piloto 
 |---|---|---|
 | 2026-12-26 | Plan v1.0, auditoría parcial, decisiones propuestas y pruebas diseñadas | Trazar reserva, pago y devolución en ambos repositorios y resolver D01–D03 |
 | 2026-12-26 | [Trazado de fase 01](01-TRAZADO.md), D07 y TC14–TC17. 32 pruebas de lógica 2.x aprobadas | Validar D07, integración y rendimiento antes de cerrar auditoría |
+| 2026-12-27 | [Controles entre IA, operación y caja](01-CONTROLES.md), 70 pruebas 2.x y medición del índice. D08–D09 y TC18–TC22 | Validar D07 con compras, D08 con administración y D09 con dirección. Completar ensayos de integración y medición móvil |
 
 Cada revisión debe indicar fecha, responsable, evidencia y preguntas abiertas. Para decisiones aceptadas registrar en decisions/ el contexto, alternativas, motivo, impacto, fecha y quién aprobó. Vincular los PR de ambos repositorios por requisito. Mantener datos reales de clientas, chats, credenciales y evidencia sin anonimizar fuera de GitHub.
