@@ -34,6 +34,7 @@ Control final de $750 entre anticipo y cobros. Si el proveedor solo promete las 
 | D04 | ¿Cómo repartir anticipos y promociones? | Mostrar saldo y asignación antes de confirmar. Distinguir anticipo específico de crédito general. Definir umbral de promoción por nota o solicitud | Administración |
 | D05 | ¿Qué hacer si nunca llega? | Responsable y fecha de seguimiento. Escalar sin cancelar automáticamente, ofrecer sustitución o cancelación y resolver anticipos | Compras y ventas |
 | D06 | ¿Cómo combinar BM y Catálogo? | Vista unificada con separación operativa y financiera por negocio hasta validar compatibilidad | Dirección |
+| D07 | ¿Qué ocurre con una unidad no confirmada o no recibida? | [Separar espera, agotado y cancelación](01-TRAZADO.md). Capturar cuántas llegaron hoy, conservando el faltante | Compras y ventas |
 
 ## Primer prototipo móvil previsto
 

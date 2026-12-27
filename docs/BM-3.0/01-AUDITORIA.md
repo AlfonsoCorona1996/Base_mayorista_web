@@ -4,6 +4,8 @@
 
 Referencias de main al iniciar la revisión. [Web 2.8.1](https://github.com/AlfonsoCorona1996/Base_mayorista_web/tree/365707fb0cf247c2ab99276ebfc42a82e846c29e) y [API 2.3.2](https://github.com/AlfonsoCorona1996/Base_Mayorista/tree/7c2ddf2ac967473d0ee8a36fc4b530b33e0908eb). La versión declarada en GitHub por sí sola no identifica lo desplegado. El cambio local de nota opcional queda fuera de esta referencia.
 
+**Ampliación de la revisión.** Consultar el [trazado de solicitudes, mercancía y dinero](01-TRAZADO.md) para los escenarios de recepción parcial y los controles por verificar.
+
 ## Hallazgos verificables
 
 | Punto | Evidencia | Consecuencia y verificación pendiente |
@@ -12,7 +14,7 @@ Referencias de main al iniciar la revisión. [Web 2.8.1](https://github.com/Alfo
 | Alta posterior | [Construcción del producto](../../src/app/features/pedidos/pedido-detalle.ts#L9441-L9467) condiciona metadatos a la nota. [Llegada manual](../../src/app/features/pedidos/pedido-detalle.ts#L8815) depende de la identificación del alta | Separar el hecho de agregar de la explicación opcional. Confirmar llegada física y disponibilidad del proveedor son acciones distintas |
 | Empaque | [canFinishPacking](../../src/app/features/pedidos/pedido-detalle.ts#L2682-L2690) combina pendientes, bloqueos, cajas y piezas sin empacar | Un porcentaje basado en confirmadas no describe todos los bloqueos. Mostrar la pieza y cómo resolverla |
 | Escritura | [Ruta de artículos de API](https://github.com/AlfonsoCorona1996/Base_Mayorista/blob/7c2ddf2ac967473d0ee8a36fc4b530b33e0908eb/order_items_routes.js#L140-L175) lee orders en transacción, comprueba negocio y permisos, autoriza artículos y recalcula totales | Revisar si todas las rutas rechazan cambios de etapa obsoletos y cómo se coordinan reservas. Este fragmento no demuestra atomicidad entre módulos |
-| Cierre | [canCloseBySettlement](../../src/app/core/order-closure.ts#L82-L90) consulta entrega y liquidación | Mantener esa protección para la nota. El pendiente de otra entrega debe seguir localizable |
+| Cierre | [canCloseBySettlement](../../src/app/core/order-closure.ts#L82-L88) consulta entrega y liquidación | Mantener esa protección para la nota. El pendiente de otra entrega debe seguir localizable |
 | IA | [Plan de IA, sección 23](https://github.com/AlfonsoCorona1996/Base_Mayorista/blob/7c2ddf2ac967473d0ee8a36fc4b530b33e0908eb/docs/base-mayorista-ai/MASTER_PLAN.md) documenta el segundo piloto | Identificar el punto de validación humana y el identificador de origen antes de crear otra vía de captura |
 
 ## Regresiones de la auditoría previa por repetir

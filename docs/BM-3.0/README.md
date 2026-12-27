@@ -55,5 +55,6 @@ Los pedidos abiertos de 2.x terminarían en su flujo original. Antes del piloto 
 | Fecha | Avance | Próximo hito |
 |---|---|---|
 | 2026-12-26 | Plan v1.0, auditoría parcial, decisiones propuestas y pruebas diseñadas | Trazar reserva, pago y devolución en ambos repositorios y resolver D01–D03 |
+| 2026-12-26 | [Trazado de fase 01](01-TRAZADO.md), D07 y TC14–TC17. 32 pruebas de lógica 2.x aprobadas | Validar D07, integración y rendimiento antes de cerrar auditoría |
 
 Cada revisión debe indicar fecha, responsable, evidencia y preguntas abiertas. Para decisiones aceptadas registrar en decisions/ el contexto, alternativas, motivo, impacto, fecha y quién aprobó. Vincular los PR de ambos repositorios por requisito. Mantener datos reales de clientas, chats, credenciales y evidencia sin anonimizar fuera de GitHub.
