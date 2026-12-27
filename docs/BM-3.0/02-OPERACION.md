@@ -2,6 +2,19 @@
 
 [Plan maestro](README.md) · Pendiente de validación con operación
 
+## Bloque 1 · Operación confirmada el 27 de diciembre
+
+El equipo elige en el momento qué pedidos salen. Que haya más entregas en la zona favorece una salida parcial. Si la clienta pidió expresamente recibir todo junto, se respeta esa instrucción aunque la ruta pase por su zona. Aceptar parciales permite considerar una salida, sin obligar a enviarla.
+
+| Situación confirmada | Implicación para el diseño | Decisión aún abierta |
+|---|---|---|
+| D01 | ¿Qué debe estar completo para salir? | Delimitar por solicitud, grupo acordado o expediente. Resolver la preferencia desconocida | Ventas y reparto |
+| D02 | ¿Cuándo puede cambiar la destinataria? | Definir autorizaciones, etapa límite y seguimiento de la primera clienta. Sin prioridad automática aprobada | Compras |
+| D07 | ¿Cuándo termina la búsqueda del faltante? | Separar espera de cierre definitivo y acordar cómo afecta a una entrega completa | Compras y ventas |
+| D10 · Una caja empacada puede quedarse sin salida | Distinguir empaque, salida física y entrega. Conservar la relación de las piezas con la caja | Qué se conserva al reprogramar y cómo se maneja una salida que regresa |
+
+**Escenario para validar.** Una clienta pide todo junto el lunes. El jueves añade una prenda que tarda dos semanas. El viernes ya llegó todo lo del lunes y hay ruta. La selección depende del alcance que la clienta dio a «todo junto». No se ha elegido una regla automática.
+
 ## Ejemplo de aceptación
 
 Una clienta pide tres sábanas a $250 cada una y deja $200 de anticipo. Se asume que autoriza entregas parciales y aplicar todo el anticipo a la primera. No hay descuentos en este ejemplo.
@@ -28,15 +41,16 @@ Control final de $750 entre anticipo y cobros. Si el proveedor solo promete las 
 
 | ID | Pregunta | Recomendación para probar | Quién valida |
 |---|---|---|---|
-| D01 | ¿Salir con dos si falta una? | Proponer parciales, con opción de esperar todo y fecha para revisar la reserva | Ventas y reparto |
-| D02 | ¿A quién asignar las últimas piezas? | Respetar reservas previas, luego antigüedad entre variantes compatibles. Registrar excepciones | Compras |
+| D01 | ¿Qué debe estar completo para salir? | Delimitar por solicitud, grupo acordado o expediente. Resolver la preferencia desconocida | Ventas y reparto |
+| D02 | ¿Cuándo puede cambiar la destinataria? | Definir autorizaciones, etapa límite y seguimiento de la primera clienta. Sin prioridad automática aprobada | Compras |
 | D03 | ¿Se puede sumar una pieza en empaque? | Antes de asignar ruta, recalcular nota y exigir empaque de lo agregado a esa entrega. Tras asignar ruta, preparar otra entrega salvo reapertura autorizada | Empaque y reparto |
 | D04 | ¿Cómo repartir anticipos y promociones? | Mostrar saldo y asignación antes de confirmar. Distinguir anticipo específico de crédito general. Definir umbral de promoción por nota o solicitud | Administración |
 | D05 | ¿Qué hacer si nunca llega? | Responsable y fecha de seguimiento. Escalar sin cancelar automáticamente, ofrecer sustitución o cancelación y resolver anticipos | Compras y ventas |
 | D06 | ¿Cómo combinar BM y Catálogo? | Vista unificada con separación operativa y financiera por negocio hasta validar compatibilidad | Dirección |
-| D07 | ¿Qué ocurre con una unidad no confirmada o no recibida? | [Separar espera, agotado y cancelación](01-TRAZADO.md). Capturar cuántas llegaron hoy, conservando el faltante | Compras y ventas |
+| D07 | ¿Cuándo termina la búsqueda del faltante? | Separar espera de cierre definitivo y acordar cómo afecta a una entrega completa | Compras y ventas |
 | D08 | ¿Qué fecha muestra una nota con varias solicitudes? | Creación del pedido de entrega como fecha principal y origen por renglón. Fechas financieras independientes | Ventas y administración |
 | D09 | ¿Qué podría revisar la empleada si se autoriza la integración de IA? | Identificar clienta, comprobar duplicados y validar captura BM. Reservar decisiones de compra y conciliación a sus responsables | Dirección y operación |
+| D10 | ¿Qué pasa si la caja no sale o regresa? | Definir por separado reserva, caja, nota, ruta y nueva mercancía | Empaque y reparto |
 
 ## Asistente en beta
 

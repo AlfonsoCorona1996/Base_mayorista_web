@@ -17,9 +17,9 @@ P0 bloquea el piloto manual. P0-IA bloquea únicamente la futura integración as
 | R09 · Búsqueda | P1 | TC09 · Localizar pendiente fuera de primera página y volver desde detalle | Resultado correcto con antigüedad original. Se conservan filtros y posición |
 | R10 · Interacción móvil | P1 | TC10 · Retrasar carga secundaria, abrir menú y seleccionar otra clienta | Interacción disponible y ninguna respuesta tardía reemplaza la selección |
 | R11 · Aislamiento | P0 | TC11 · Intentar usar una reserva de otro negocio o con rol de consulta | Operación rechazada sin alterar saldo, inventario ni entrega |
-| R12 · Entrega conjunta | P1 | TC12 · Marcar esperar todo y recibir solo dos de tres | No se propone salida parcial automática. Se conserva seguimiento de reserva |
+| R12 · Entrega conjunta | P0 | TC12 · Marcar esperar todo y recibir solo dos de tres | La salida parcial queda bloqueada mientras siga vigente la instrucción de recibir completo. Se conserva seguimiento de reserva |
 | R13 · Consolidación | P0 | TC13 · Incluir dos solicitudes de distintas fechas en una salida y rechazar una pieza al entregar | Cada cantidad conserva origen. Rechazo registrado, cobro conciliado y decisión explícita sobre reprogramación |
-| R14 · Parcial de proveedor | P0 | TC14 · Pedir tres, confirmar dos. Alternar espera, agotado y cancelación | Una en seguimiento en los dos primeros casos, con motivo distinto. Cero abiertas solo tras resolver la última. Las dos confirmadas siguen su curso |
+| R14 · Parcial de proveedor | P0 | TC14 · Pedir tres, confirmar dos. Alternar espera, agotado y cancelación | Una en seguimiento en los dos primeros casos, con motivo distinto. El faltante deja de estar en seguimiento al resolverse explícitamente. Las dos confirmadas siguen su curso |
 | R15 · Recepción física | P0 | TC15 · Confirmar tres, recibir dos, repetir comprobante y recibir una con otro comprobante | Ingresos de 2, 0 y 1. Reservas acumuladas 2, 2 y 3. Nada se puede empacar dos veces |
 | R16 · Edición simultánea | P0 | TC16 · Dos sesiones modifican la cantidad del mismo artículo y guardan cajas distintas | Preservar ambas intenciones o mostrar conflicto recuperable. Nunca perder una caja silenciosamente |
 | R17 · Recuperación | P0 | TC17 · Interrumpir tras confirmar en servidor el alta reservada, antes de recibir respuesta | Consultar el resultado y mantener una sola reserva vinculada. Si hubo rechazo definitivo, liberar solo esa reserva |
@@ -32,6 +32,10 @@ P0 bloquea el piloto manual. P0-IA bloquea únicamente la futura integración as
 | R24 · Aislamiento | P0 | TC24 · En entorno de prueba confirmar, negar y corregir sugerencias de la beta. Reiniciar el asistente | El expediente, inventario, notas y caja no cambian por esos eventos. Las altas manuales permanecen accesibles |
 | R25 · Calidad de propuestas | P0-IA | TC25 · Contrastar una muestra manual independiente con sugerencias, incluidas omisiones y ambigüedades | Medir discrepancias por campo, cobertura y tiempo. No avanzar sin umbrales acordados y resultados revisados |
 | R26 · Corrección tardía | P0-IA | TC26 · Tras validar una propuesta en el futuro flujo asistido, corregir la fuente, desconectar y reconectar | Revisión visible sin sobrescribir la operación ni duplicarla. Una sugerencia descartada no genera alta |
+| R27 · Selección en zona | P0 | TC27 · Dos clientas en la misma ruta reciben dos de tres piezas. Una admite parciales y la otra exige todo junto | El equipo puede seleccionar a la primera y dejarla para otra ocasión. La segunda no sale incompleta |
+| R28 · Reasignación | P0 | TC28 · Dos clientas solicitaron la misma variante. Cambiar la destinataria de la única pieza bajo las condiciones que se acuerden en D02 | Una sola asignación física. Se conservan ambas solicitudes y el historial del cambio. Verificar resolución de la primera según D02 |
+| R29 · Faltante | P0 | TC29 · Se buscan tres, hay dos. Comparar búsqueda en curso y búsqueda terminada sin conseguir la tercera | Conservar tres solicitadas, dos entregables y el destino explícito de la tercera. No deducir de la entrega si terminó la búsqueda |
+| R30 · Ruta suspendida | P0 | TC30 · Empacar, suspender la salida antes de partir y reprogramar | No registrar entrega ni consumo por entrega al suspender. Localizar las piezas y evitar duplicarlas. Validar tratamiento de caja y nota según D10 |
 
 ## Cómo validar
 

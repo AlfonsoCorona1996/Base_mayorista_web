@@ -1,6 +1,6 @@
 # Base Mayorista 3.0 · Plan maestro v1.0
 
-Actualizado el 27 de diciembre de 2026 · Propuesta en revisión · Fase 01 en curso
+Actualizado el 27 de diciembre de 2026 · Propuesta en revisión · Fase 02 iniciada · Validaciones de fase 01 abiertas
 
 **Resultado esperado.** Si una clienta pide tres sábanas y solo llegan dos, el equipo podrá entregar y cobrar dos. La tercera seguirá visible tanto en su expediente como en la lista de pendientes, con responsable, antigüedad y siguiente acción. Cuando llegue, se podrá incluir junto con productos nuevos sin copiar la solicitud ni reabrir la nota anterior.
 
@@ -66,3 +66,4 @@ Los pedidos abiertos de 2.x terminarían en su flujo original. Antes del piloto 
 | 2026-12-27 | IA en beta. Se separan el piloto manual y la evaluación del asistente | Probar continuidad y aislamiento TC23–TC24 antes del piloto manual. TC25–TC26 corresponden a la integración futura |
 
 Cada revisión debe indicar fecha, responsable, evidencia y preguntas abiertas. Para decisiones aceptadas registrar en decisions/ el contexto, alternativas, motivo, impacto, fecha y quién aprobó. Vincular los PR de ambos repositorios por requisito. Mantener datos reales de clientas, chats, credenciales y evidencia sin anonimizar fuera de GitHub.
+| 2026-12-27 | [Fase 02 · Bloque 1](02-OPERACION.md#bloque-1--operación-confirmada-el-27-de-diciembre). Selección por zona, cambios de destinataria, búsqueda y ruta suspendida. TC27–TC30 diseñados | Precisar alcance de entrega completa, condiciones de reasignación, cierre del faltante y reprogramación antes de aprobar D01, D02, D07 y D10 |
