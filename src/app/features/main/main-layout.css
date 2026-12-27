@@ -726,6 +726,13 @@
 }
 
 @media (max-width: 640px) {
+  /* En el detalle, la cabecera móvil debe salir con el scroll en Safari. */
+  .content-wrapper:has(app-pedido-detalle) > .topbar {
+    position: static;
+    backdrop-filter: none;
+    background: #fff;
+  }
+
   .sidebar {
     width: min(88vw, 320px);
   }

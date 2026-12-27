@@ -12,7 +12,7 @@ import { RoutesService } from "../../core/routes.service";
 import { InventoryItem, InventoryService } from "../../core/inventory.service";
 import { NormalizedListingsService, NormalizedListingDoc } from "../../core/normalized-listings.service";
 import { ActionChecklist, PrimaryAction, getActionChecklist, getPrimaryAction } from "./order-primary-action.mapper";
-import { resolveSalesNoteDiscountPct, SalesNoteRenderRow, SalesNoteRenderService } from "./sales-note-render.service";
+import { resolveSalesNoteDiscountPct, SalesNoteRenderRow, SalesNoteRenderService, salesNoteOrderDate } from "./sales-note-render.service";
 import { BusinessScopeService } from "../../core/business-scope.service";
 import { BusinessId, normalizeBusinessId } from "../../core/rbac.constants";
 import { STORAGE } from "../../core/firebase.providers";
@@ -3671,6 +3671,7 @@ export default class PedidosPage implements OnInit, AfterViewInit, OnDestroy {
     const totalAmount = Math.max(0, subtotal - discount + shippingFee);
     const balanceDue = this.salesNoteBalanceDue(order, totalAmount);
     return this.salesNoteRender.buildSalesNoteImage({
+      orderDate: salesNoteOrderDate(order),
       orderId: order.order_id,
       businessId: normalizeBusinessId(order.business_id),
       customerName: this.customerName(order.customer_id),
