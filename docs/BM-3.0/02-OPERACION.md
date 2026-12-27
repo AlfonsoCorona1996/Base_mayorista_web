@@ -49,6 +49,11 @@ Control final de $750 entre anticipo y cobros. Si el proveedor solo promete las 
 | D08 | ¿Qué fecha muestra una nota con varias solicitudes? | Creación del pedido de entrega como fecha principal y origen por renglón. Fechas financieras independientes | Ventas y administración |
 | D09 | ¿Qué podría revisar la empleada si se autoriza la integración de IA? | Identificar clienta, comprobar duplicados y validar captura BM. Reservar decisiones de compra y conciliación a sus responsables | Dirección y operación |
 | D10 | ¿Qué pasa si la caja no sale o regresa? | Definir por separado reserva, caja, nota, ruta y nueva mercancía | Empaque y reparto |
+| D11 | ¿Qué cambia al editar precios? | Venta, costo y proveedor independientes, con detalle opcional por origen | Compras y administración |
+| D12 | ¿Qué ofrecer a quien no recibió? | Diferenciar coincidencia exacta y alternativa. Confirmar interés antes de reactivar | Ventas |
+| D13 | ¿Cómo distinguir paquetes de varias semanas? | Identificar bolsa al empacar y numerar por visita al cargar. Validar método físico | Empaque y reparto |
+
+[Casos de D11 a D13 y evidencia de etiquetas actuales](02-PRECIOS-Y-PAQUETES.md)
 
 ## Asistente en beta
 

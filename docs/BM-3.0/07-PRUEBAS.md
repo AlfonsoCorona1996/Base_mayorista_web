@@ -44,6 +44,16 @@ P0 bloquea el piloto manual. P0-IA bloquea únicamente la futura integración as
 | R36 · Etapa avanzada | P0 | TC36 · Rectificar una entrega capturada por error y comparar con una devolución real tras cierre | Historial y mes cerrado conservados. Ajuste según hecho real. Sin reingreso físico ficticio ni doble reembolso |
 | R37 · Permiso y concurrencia | P0 | TC37 · Perfil operativo solicita corrección, administración revisa y otra sesión modifica la caja | Revisar versión actual, conservar intención y permitir resolver sin sobrescribir cambios ajenos |
 | R38 · Interrupción | P0 | TC38 · Interrumpir y reanudar una corrección tras registrar parte del cambio | Mostrar pendientes de conciliación. Una sola aplicación de cada movimiento y resultado visible en bitácora |
+| R39 · Edición rápida | P0 | TC39 · Cambiar solo venta sin proveedor ni costo, luego solo costo | El otro importe no cambia. Costo desconocido no genera utilidad ficticia. Catálogo intacto |
+| R40 · Compra mixta | P0 | TC40 · Comprar dos a $180 y una a $210, vender a $300 cada una | Costo $570, venta $900 y diferencia $330. Editar una sin afectar las demás |
+| R41 · Regreso de variante | P1 | TC41 · Consultar artículo antes negado y otro similar de distinta marca | Grupos distintos, visible la diferencia. Sin contacto ni reserva automáticos, respetar rechazo |
+| R42 · Dos etiquetas 1/1 | P0 | TC42 · Reprogramar A de la semana pasada y sumar B de otro pedido | Una visita con dos bolsas identificadas. Sin ordinal antiguo visible después del reetiquetado |
+| R43 · Llegada anticipada | P0 | TC43 · Añadir a bolsa existente o abrir una segunda para la misma nota | Una o dos bolsas según elección. Actualizar impresiones afectadas. Cobrar una sola vez |
+| R44 · Control de carga | P0 | TC44 · Leer A dos veces y luego una bolsa de otra visita | Sigue faltando B. Mostrar el código faltante y ofrecer corrección |
+| R45 · Cambio tardío | P0 | TC45 · Tras numerar dos bolsas, añadir C o retirar B | Lista revisada y marcas antiguas identificadas para sustitución. Sin renumerar en silencio después de partir |
+| R46 · Sin escáner | P0 | TC46 · Cotejar dos códigos con hoja de salida y entregar solo una bolsa | Identificar cuál sigue en custodia. Sin cierre ficticio de la segunda |
+| R47 · Otra visita | P0 | TC47 · Misma clienta con tres bolsas, una destinada a otra dirección o semana | Solo las dos seleccionadas para esta visita integran su total |
+| R48 · Venta bajo costo | P0 | TC48 · Bajar venta por debajo del costo y comparar perfiles | Advertencia, autorización y trazabilidad según política vigente. Sin alterar precios ajenos |
 
 ## Cómo validar
 
