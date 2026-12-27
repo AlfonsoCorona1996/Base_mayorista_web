@@ -41,7 +41,7 @@ Separar tres mediciones: versión de recursos servidos por el [service worker](.
 ## Salida pendiente de fase 01
 
 1. **Compras y QA.** Ensayar ambos parciales por separado en entorno aislado, con una segunda recepción y rechazo definitivo. Ver TC14–TC15.
-2. **Arquitectura.** Completar el enlace de IA, permisos efectivos por rol, ruta y cobro del repartidor, y cotejar revisiones desplegadas. Verificar reintentos ante respuesta perdida.
+2. **Arquitectura.** Definir el enlace opcional de IA sin activarlo, revisar permisos efectivos por rol, ruta y cobro del repartidor, y cotejar revisiones desplegadas. Verificar reintentos ante respuesta perdida.
 3. **Finanzas.** Conciliar promociones, anticipos y devoluciones en reportes y cortes con datos ficticios, sin editar históricos.
 4. **QA móvil.** Medir versiones, consultas, índices efectivos, lecturas y tiempos sobre igual volumen con una y tres pestañas. Probar Safari físico y recuperación tras segundo plano.
 

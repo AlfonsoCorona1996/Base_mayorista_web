@@ -2,7 +2,7 @@
 
 [Plan maestro](README.md) · Casos diseñados, pendientes de ejecución · Datos ficticios
 
-P0 bloquea el piloto. P1 requiere revisión y seguimiento. Los identificadores de esta matriz vinculan requisitos y casos dentro de BM 3.0.
+P0 bloquea el piloto manual. P0-IA bloquea únicamente la futura integración asistida. El piloto manual exige continuidad y aislamiento incluso si la beta falla. P1 requiere revisión y seguimiento. Los identificadores de esta matriz vinculan requisitos y casos dentro de BM 3.0.
 
 | Requisito | Prioridad | Caso y estímulo | Resultado observable |
 |---|---|---|---|
@@ -13,7 +13,7 @@ P0 bloquea el piloto. P1 requiere revisión y seguimiento. Los identificadores d
 | R05 · Cierre protegido | P0 | TC05 · Reenviar una edición antigua después de entregar y liquidar | Servidor rechaza escritura, nota intacta y sin botón de recibir mercancía |
 | R06 · Pago único | P0 | TC06 · Interrumpir respuesta después de guardar pago y volver a intentar | Un solo movimiento. Anticipo aplicado una vez y saldo conciliado |
 | R07 · Postventa | P0 | TC07 · Devolver en otro mes una pieza pagada | Ajuste en periodo actual, mes cerrado intacto, sin nueva demanda automática |
-| R08 · Captura IA | P0 | TC08 · Reenviar el mismo evento y recibir otra solicitud legítima de la misma variante | Un registro por intención validada. Ambigüedad a revisión sin reservar |
+| R08 · Captura IA | P0-IA | TC08 · Reenviar el mismo evento y recibir otra solicitud legítima de la misma variante | Un registro por intención validada. Ambigüedad a revisión sin reservar |
 | R09 · Búsqueda | P1 | TC09 · Localizar pendiente fuera de primera página y volver desde detalle | Resultado correcto con antigüedad original. Se conservan filtros y posición |
 | R10 · Interacción móvil | P1 | TC10 · Retrasar carga secundaria, abrir menú y seleccionar otra clienta | Interacción disponible y ninguna respuesta tardía reemplaza la selección |
 | R11 · Aislamiento | P0 | TC11 · Intentar usar una reserva de otro negocio o con rol de consulta | Operación rechazada sin alterar saldo, inventario ni entrega |
@@ -23,18 +23,22 @@ P0 bloquea el piloto. P1 requiere revisión y seguimiento. Los identificadores d
 | R15 · Recepción física | P0 | TC15 · Confirmar tres, recibir dos, repetir comprobante y recibir una con otro comprobante | Ingresos de 2, 0 y 1. Reservas acumuladas 2, 2 y 3. Nada se puede empacar dos veces |
 | R16 · Edición simultánea | P0 | TC16 · Dos sesiones modifican la cantidad del mismo artículo y guardan cajas distintas | Preservar ambas intenciones o mostrar conflicto recuperable. Nunca perder una caja silenciosamente |
 | R17 · Recuperación | P0 | TC17 · Interrumpir tras confirmar en servidor el alta reservada, antes de recibir respuesta | Consultar el resultado y mantener una sola reserva vinculada. Si hubo rechazo definitivo, liberar solo esa reserva |
-| R18 · IA y expediente | P0 | TC18 · Reprocesar la misma solicitud, cambiar revisión y comparar con captura manual de la misma variante | Un vínculo por origen. Mostrar posibles coincidencias. Dos confirmadas de tres y ninguna negada dejan una esperando confirmación |
-| R19 · Permiso de revisión | P0 | TC19 · Probar perfil actual, revisor propuesto y consulta en BM y Catálogo | Solo se realizan tareas autorizadas en el negocio permitido, sin ampliar permisos financieros |
+| R18 · IA y expediente | P0-IA | TC18 · Reprocesar la misma solicitud, cambiar revisión y comparar con captura manual de la misma variante | Un vínculo por origen. Mostrar posibles coincidencias. Dos confirmadas de tres y ninguna negada dejan una esperando confirmación |
+| R19 · Permiso de revisión | P0-IA | TC19 · Probar perfil actual, revisor propuesto y consulta en BM y Catálogo | Solo se realizan tareas autorizadas en el negocio permitido, sin ampliar permisos financieros |
 | R20 · Ruta vigente | P0 | TC20 · Abrir salida por $500 y abonar $200 desde otra sesión antes de aceptarla | Saldo de $300 o conflicto explícito. Parada y total de ruta conciliados |
 | R21 · Cobro reportado | P0 | TC21 · Reportar $200, abonar otros $100 y cortar conexión durante rechazo del primero. En otra ejecución confirmar dos veces | Rechazo conserva los $100 y revierte solo $200. Confirmación reconoce $200 una sola vez en caja |
 | R22 · Nota consolidada | P0 | TC22 · Combinar solicitudes de dos fechas y reimprimir. Aplicar anticipo y crédito del ejemplo de controles | Fechas de origen intactas y fecha principal según D08. Conciliar $750 con $650 de efectivo incluido anticipo y $100 de crédito |
+| R23 · Continuidad | P0 | TC23 · Con IA apagada y luego sin respuesta, capturar tres piezas, recibir y entregar dos, cobrar y entregar la tercera después | El recorrido manual no espera a IA. Tras el primer cierre queda una pendiente. Tras el segundo, cero |
+| R24 · Aislamiento | P0 | TC24 · En entorno de prueba confirmar, negar y corregir sugerencias de la beta. Reiniciar el asistente | El expediente, inventario, notas y caja no cambian por esos eventos. Las altas manuales permanecen accesibles |
+| R25 · Calidad de propuestas | P0-IA | TC25 · Contrastar una muestra manual independiente con sugerencias, incluidas omisiones y ambigüedades | Medir discrepancias por campo, cobertura y tiempo. No avanzar sin umbrales acordados y resultados revisados |
+| R26 · Corrección tardía | P0-IA | TC26 · Tras validar una propuesta en el futuro flujo asistido, corregir la fuente, desconectar y reconectar | Revisión visible sin sobrescribir la operación ni duplicarla. Una sugerencia descartada no genera alta |
 
 ## Cómo validar
 
 - Probar aritmética y transiciones por unidad, contratos y conflictos en integración, recorrido completo en navegador y aceptación por rol. Comparar interfaz, registros persistidos, bitácora, inventario y movimientos financieros después de cada reintento.
 - Medir antes y después con igual dispositivo, red y volumen. Comparar caché fría y caliente con una y tres pestañas. Registrar tiempo hasta poder interactuar, latencia de selección, errores, lecturas y recargas. Reportar tamaño de muestra, mediana y p95. Verificar Safari en iPhone físico además de pruebas automatizadas.
 - Para cada ejecución conservar ID de caso, versiones exactas de Web y API, precondiciones, entorno, resultado real, evidencia anonimizada y defecto vinculado. Separar simulaciones de pruebas integrales.
-- Antes del piloto completar casos positivos y negativos por requisito P0, resolver fallos críticos, comprobar recuperación y obtener aceptación de operación. El número de casos escritos no mide aprobación.
+- Antes de cada piloto completar casos positivos y negativos por requisito crítico de su alcance, resolver fallos críticos, comprobar recuperación y obtener aceptación de operación. El número de casos escritos no mide aprobación.
 
 ## Evidencia de fase 01 · 26 de diciembre de 2026
 

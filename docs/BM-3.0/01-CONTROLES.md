@@ -2,7 +2,7 @@
 
 [Plan maestro](README.md) · 27 de diciembre de 2026 · Revisión de código y pruebas locales
 
-**Decisión propuesta.** Reutilizar la decisión de compra del asistente y conservar una sola solicitud con su origen. Crear la entrega a partir de las cantidades físicamente reservadas. El faltante debe seguir visible aunque se cierre el ciclo de compra o la nota.
+**Alcance actualizado.** La IA está en beta. Su distinción de cantidades sirve como referencia de diseño. La operación mantiene su propia solicitud validada aunque el asistente falle. El [vínculo futuro](02-OPERACION.md#asistente-en-beta) queda sujeto a autorización. Crear la entrega a partir de las cantidades físicamente reservadas. El faltante debe seguir visible aunque se cierre el ciclo de compra o la nota.
 
 ## Qué cambió desde el primer diagnóstico
 
@@ -23,7 +23,7 @@ El asistente calcula la [cantidad en espera y su ciclo](https://github.com/Alfon
 
 **Punto de integración.** [Angular](../../src/app/features/bm-ai/data/ops-api.ts#L12-L26) identifica el negocio y envía una clave por escritura. El [servicio de decisiones](https://github.com/AlfonsoCorona1996/Base_Mayorista/blob/7c2ddf2ac967473d0ee8a36fc4b530b33e0908eb/integrations/bm-040-operations/service.js#L181-L214) valida revisión, versión, proveedor, ciclo y cantidades. El [registro de operaciones](https://github.com/AlfonsoCorona1996/Base_Mayorista/blob/7c2ddf2ac967473d0ee8a36fc4b530b33e0908eb/integrations/bm-040-operations/ledger.js#L57-L74) recupera el resultado de un reintento equivalente por ámbito, entorno, actor y clave. Esta ruta registra una decisión de compra. No se comprobó que cree o actualice por sí sola un pedido comercial en Firestore.
 
-**Contrato propuesto.** Vincular por negocio, entorno y solicitud de origen. Guardar revisión, producto provisional o definitivo, clienta identificada y cantidades. Una revisión posterior actualiza el mismo vínculo previa validación. Si el producto ya fue capturado a mano, sugerir coincidencia y pedir revisión antes de unir. Dos solicitudes legítimas de la misma variante mantienen identificadores distintos. Sin clienta inequívoca, conservar en revisión. Si se modifica una pieza ya entregada, registrar una incidencia sin reescribir la entrega.
+**Contrato futuro para captura asistida.** Vincular por negocio, entorno y solicitud de origen. Guardar revisión, producto provisional o definitivo, clienta identificada y cantidades. Una revisión posterior actualiza el mismo vínculo previa validación. Si el producto ya fue capturado a mano, sugerir coincidencia y pedir revisión antes de unir. Dos solicitudes legítimas de la misma variante mantienen identificadores distintos. Sin clienta inequívoca, conservar en revisión. Si se modifica una pieza ya entregada, registrar una incidencia sin reescribir la entrega.
 
 ## 2 · Quién puede hacer qué
 
@@ -66,4 +66,4 @@ Para estimar costo medir por pantalla y sesión las consultas iniciadas, tamaño
 
 ## Criterio para avanzar
 
-Puede comenzar la validación comercial de D01–D09. Quedan abiertos los ensayos de integración TC18–TC22, perfil real por rol, instalación efectiva y medición de Safari y Firestore. La fase 01 sigue abierta hasta documentarlos. [Matriz de pruebas](07-PRUEBAS.md).
+Puede comenzar la validación comercial de D01–D09. Quedan abiertos los ensayos operativos TC20–TC24, perfil real por rol, instalación efectiva y medición de Safari y Firestore. TC08, TC18, TC19, TC25 y TC26 corresponden al asistente y se evalúan por separado. La fase 01 sigue abierta hasta documentarlos. [Matriz de pruebas](07-PRUEBAS.md).

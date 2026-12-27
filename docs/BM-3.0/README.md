@@ -6,6 +6,12 @@ Actualizado el 27 de diciembre de 2026 · Propuesta en revisión · Fase 01 en c
 
 BM 3.0 es el nombre de la iniciativa. Web, API y contratos mantienen su [versionado independiente](../VERSIONING.md).
 
+## Condición de diseño · Asistente en beta
+
+La operación de BM 3.0 debe funcionar con la IA apagada, lenta o equivocada. El equipo puede capturar una solicitud manual, gestionar faltantes, recibir, empacar, entregar, cobrar y procesar devoluciones sin esperar al asistente. El primer prototipo y el primer piloto operativo deben demostrar el recorrido manual completo.
+
+El asistente sigue en desarrollo y validación. Su disponibilidad técnica y sus pruebas internas no acreditan precisión en el negocio. Diseñamos desde ahora el [vínculo opcional](02-OPERACION.md#asistente-en-beta), manteniendo separadas la evaluación experimental y la autorización para incorporar sugerencias. La beta no modifica pedidos reales. Ninguna fecha del piloto habilita automáticamente la integración.
+
 ## Guía para continuar
 
 1. Consultar la [auditoría de Web y API](01-AUDITORIA.md) y actualizar las referencias si cambió main.
@@ -31,9 +37,9 @@ Este directorio reúne las decisiones transversales. El [plan de IA](https://git
 | 04 · Datos | Backend | Relaciones, índices, costos y concurrencia demostrados con datos ficticios |
 | 05 · Estados | Operación y QA | Cada transición tiene actor, condición, efecto, reversión y bloqueo comprensible |
 | 06 · Experiencia móvil | Diseño y usuarios | Prototipo probado en captura, compras, empaque y reparto, con errores y conexión lenta |
-| 07 · Calidad | QA | Todo requisito crítico tiene caso positivo, fallo y evidencia prevista |
+| 07 · Calidad | QA | Cada piloto tiene sus propios requisitos críticos, casos positivos, fallos y evidencia prevista |
 | 08 · Ejecución | Líder técnico | Historias ordenadas con dependencias, pruebas y mecanismo de desactivación |
-| 09 · Construcción | Desarrollo | Primer flujo integral aislado con datos ficticios, desde solicitud hasta segunda entrega |
+| 09 · Construcción | Desarrollo | Primer flujo manual integral aislado sin IA con datos ficticios, desde solicitud hasta segunda entrega |
 | 10 · Validación | QA y operación | Conciliación de piezas y dinero, regresión 2.x y aceptación por rol |
 | 11 · Piloto | Dirección y soporte | Cohorte autorizada, métricas revisadas y recuperación ensayada antes de ampliar |
 
@@ -57,5 +63,6 @@ Los pedidos abiertos de 2.x terminarían en su flujo original. Antes del piloto 
 | 2026-12-26 | Plan v1.0, auditoría parcial, decisiones propuestas y pruebas diseñadas | Trazar reserva, pago y devolución en ambos repositorios y resolver D01–D03 |
 | 2026-12-26 | [Trazado de fase 01](01-TRAZADO.md), D07 y TC14–TC17. 32 pruebas de lógica 2.x aprobadas | Validar D07, integración y rendimiento antes de cerrar auditoría |
 | 2026-12-27 | [Controles entre IA, operación y caja](01-CONTROLES.md), 70 pruebas 2.x y medición del índice. D08–D09 y TC18–TC22 | Validar D07 con compras, D08 con administración y D09 con dirección. Completar ensayos de integración y medición móvil |
+| 2026-12-27 | IA en beta. Se separan el piloto manual y la evaluación del asistente | Probar continuidad y aislamiento TC23–TC24 antes del piloto manual. TC25–TC26 corresponden a la integración futura |
 
 Cada revisión debe indicar fecha, responsable, evidencia y preguntas abiertas. Para decisiones aceptadas registrar en decisions/ el contexto, alternativas, motivo, impacto, fecha y quién aprobó. Vincular los PR de ambos repositorios por requisito. Mantener datos reales de clientas, chats, credenciales y evidencia sin anonimizar fuera de GitHub.

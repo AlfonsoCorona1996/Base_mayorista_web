@@ -36,7 +36,20 @@ Control final de $750 entre anticipo y cobros. Si el proveedor solo promete las 
 | D06 | ¿Cómo combinar BM y Catálogo? | Vista unificada con separación operativa y financiera por negocio hasta validar compatibilidad | Dirección |
 | D07 | ¿Qué ocurre con una unidad no confirmada o no recibida? | [Separar espera, agotado y cancelación](01-TRAZADO.md). Capturar cuántas llegaron hoy, conservando el faltante | Compras y ventas |
 | D08 | ¿Qué fecha muestra una nota con varias solicitudes? | Creación del pedido de entrega como fecha principal y origen por renglón. Fechas financieras independientes | Ventas y administración |
-| D09 | ¿Qué puede revisar la empleada en IA? | Identificar clienta, comprobar duplicados y validar captura BM. Reservar decisiones de compra y conciliación a sus responsables | Dirección y operación |
+| D09 | ¿Qué podría revisar la empleada si se autoriza la integración de IA? | Identificar clienta, comprobar duplicados y validar captura BM. Reservar decisiones de compra y conciliación a sus responsables | Dirección y operación |
+
+## Asistente en beta
+
+**Regla de alcance confirmada.** El asistente sigue en desarrollo. El expediente y sus cantidades deben poder mantenerse sin conexión al asistente. La sección de IA puede conservar su propia revisión experimental. Confirmar en el piloto de IA no equivale a confirmar una compra o una recepción comercial.
+
+**Diseño propuesto para enlazar ambos flujos**
+
+1. **Ahora, evaluación separada.** Comparar sugerencias con una muestra revisada de solicitudes manuales. Registrar discrepancias sin cambiar el expediente. No exigir que ventas capture dos veces.
+2. **Preparar el vínculo.** La solicitud operativa tiene identificador propio. El origen experimental, entorno, negocio, referencia y revisión son opcionales. Mantenerlos como trazabilidad cuando existan. Una solicitud manual nunca necesita un identificador de IA.
+3. **Futura captura asistida, sujeta a validación y autorización.** Mostrar una propuesta editable junto a la evidencia. Revisar clienta, producto, talla, color, cantidad y precio autorizado. Solo la confirmación explícita de una persona con permiso en el flujo comercial podría guardarla. Una coincidencia con una captura manual permite vincular, descartar o conservar como solicitud distinta. No fusionar automáticamente.
+4. **Correcciones y desconexión.** Si la IA cambia de opinión después de la validación, mostrar la discrepancia para revisión. No sobrescribir cantidades, reservas ni movimientos. Al desactivar la integración, conservar todas las solicitudes operativas y reanudar sin reproducir altas antiguas.
+
+**Criterios propuestos para avanzar.** Evaluar por separado omisiones, falsos positivos, clienta incorrecta, variantes, cantidades, duplicados y tiempo de revisión frente a la captura manual. La muestra debe incluir mensajes que el asistente omitió, pedidos repetidos legítimos, correcciones y productos provisionales. Acordar umbrales con operación antes de evaluar. Exigir evidencia de aislamiento, recuperación, permisos y ausencia de escrituras comerciales automáticas. La autorización de un piloto de captura asistida requiere una decisión independiente.
 
 ## Primer prototipo móvil previsto
 
