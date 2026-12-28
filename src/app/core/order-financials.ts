@@ -11,7 +11,18 @@ export interface FinancialOrderItem {
   price_cost?: number | null;
 }
 
+export interface HistoricalBasis2026 {
+  source: "bm-admin-v2-20261228";
+  order_id: string;
+  operational: number;
+  audited: number;
+}
+
 export interface FinancialOrderLike {
+  order_id?: string;
+  business_id?: string;
+  status?: string | null;
+  historical_basis_2026?: HistoricalBasis2026 | null;
   items?: FinancialOrderItem[] | null;
   totals?: {
     discount_amount?: number | null;
@@ -168,6 +179,26 @@ export function calculateOrderFinancials(order: FinancialOrderLike): OrderFinanc
   const grossCost = sum((row) => row.grossCost);
   const returnedCost = sum((row) => row.returnedCost);
   const netCost = money(grossCost - returnedCost);
+  // Only the settlement comparison changes. Keep the operational sale, COGS
+  // and margin intact. Re-evaluate the same pending lines after later returns.
+  const basis = order.historical_basis_2026;
+  let dueBasis = netAmount;
+  if (basis?.source === "bm-admin-v2-20261228" && order.business_id === "bm"
+    && order.status === "closed" && basis.order_id && basis.order_id === order.order_id
+    && Number.isFinite(basis.audited) && basis.audited > basis.operational
+    && Number.isFinite(basis.operational) && basis.operational >= 0) {
+    // No marker passed into the nested calculation. Mirror auditOrder's
+    // customer price and confirmation rules without changing original items.
+    dueBasis = order.items?.length ? calculateOrderFinancials({
+      items: order.items.map(item => ({
+        ...item,
+        price_clienta: Math.max(0, money(item.price_clienta)),
+        ...(item.confirmation_state === "pending"
+          ? { confirmation_state: undefined, confirmed_qty: undefined } : {}),
+      })),
+      totals: order.totals,
+    }).netAmount : basis.audited;
+  }
   const paidAmount = Math.max(0, money(order.totals?.paid_amount));
 
   return {
@@ -189,8 +220,8 @@ export function calculateOrderFinancials(order: FinancialOrderLike): OrderFinanc
     netCost,
     grossProfit: money(netAmount - netCost),
     paidAmount,
-    balanceDue: Math.max(0, money(netAmount - paidAmount)),
-    overpaymentAmount: Math.max(0, money(paidAmount - netAmount)),
+    balanceDue: Math.max(0, money(dueBasis - paidAmount)),
+    overpaymentAmount: Math.max(0, money(paidAmount - dueBasis)),
     orderedUnits: items.reduce((total, row) => total + row.orderedQty, 0),
     recognizedUnits: items.reduce((total, row) => total + row.recognizedQty, 0),
     returnedUnits: items.reduce((total, row) => total + row.returnedQty, 0),

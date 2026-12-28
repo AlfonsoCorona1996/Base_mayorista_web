@@ -22,6 +22,20 @@ async function run() {
  if(cred.project_id!==PROJECT)throw new Error('Proyecto incorrecto.');
  const now=new Date().toISOString();
  if(Date.parse(now)>=Date.parse('2027-01-01T06:00:00.000Z'))throw new Error('Este plan solo corresponde al cierre 2026.');
+ const v=process.argv.indexOf('--approved-v2');
+ const approved = new Map();
+ let prior;
+ if(v>=0){
+  prior=JSON.parse(readFileSync(process.argv[v+1],'utf8'));
+  const summary=prior.summary;
+  if(summary?.project!==PROJECT || summary.business!=='bm' || summary.mode!=='READ_ONLY_V2'
+    || summary.generatedAt!=='2026-12-28T19:25:44.167Z' || prior.payments.exceptions.length!==96)
+    throw new Error('Se requiere el plan privado original de v2 del 28 de diciembre.');
+  for(const x of prior.payments.exceptions) approved.set(x.id,x);
+  const gap=prior.payments.exceptions.filter((x:any)=>x.auditedSale>x.canonicalSale);
+  if(approved.size!==96 || gap.length!==28 || sumMoney(gap.map((x:any)=>x.auditedSale-x.canonicalSale))!==35614.5)
+    throw new Error('Las diferencias no corresponden al informe autorizado.');
+ }
  const app=initializeApp({credential:cert(cred as ServiceAccount),projectId:PROJECT});
  try {
   const db=getFirestore(app);
@@ -30,7 +44,7 @@ async function run() {
    return [name,s.docs.map(d=>({id:d.id,version:d.updateTime.toDate().toISOString()+'/'+d.updateTime.nanoseconds,data:d.data()}))] as const;
   }));
   const rows=Object.fromEntries(results) as Record<string,Row[]>;
-  const payments=simulatePaidOrders(rows.orders,{financials:calculateOrderFinancials,audit:auditOrder,now});
+  const payments=simulatePaidOrders(rows.orders,{financials:calculateOrderFinancials,audit:auditOrder,now,approved});
   const gap=analyzeReservationGap(rows), providers=analyzeProviders(rows);
   const byId=new Map(payments.updates.map(r=>[r.id,r.patch]));
   const orders=rows.orders.filter(isBM);
@@ -47,7 +61,22 @@ async function run() {
   const nonzeroCredits=rows.customers.filter(isBM).filter(r=>Number(r.data.credit_balance||0)!==0);
   const outstandingReturns=rows.returns.filter(isBM).filter(r=>['pending_review','inventory_unverified'].includes(String(r.data.status)));
   const unverifiedCollections=rows.order_collection_events.filter(isBM).filter(r=>['reported','difference','pending','unverified'].includes(String(r.data.verification_status)));
-  const summary={project:PROJECT,business:'bm',generatedAt:now,mode:'READ_ONLY_V2',productionWrites:0,
+  const adjusted=payments.updates.filter(r=>r.patch.historical_basis_2026);
+  const validated=!!prior && prior.payments.updates.length===805 && prior.payments.protectedOrders.length===2
+   && nonzeroCredits.length===0 && outstandingReturns.length===0 && unverifiedCollections.length===0
+   && gap.summary.inventoryDocuments===1226 && gap.summary.inventoryReserved===2790
+   && gap.summary.activeAllocationDocuments===690 && gap.summary.activeAllocationReserved===829
+   && providers.summary.documents===2036 && orders.length===903
+   && before.totals.pending===645267.83 && before.totals.collected===521254.36
+   && after.totals.collected===1166522.19 && after.totals.cost===786418.12
+   && after.totals.profit===377783.82 && after.totals.expenses===46045.30
+   && after.totals.blancaWithdrawn===75888.71 && after.totals.andreaPepeWithdrawn===126139.86 && payments.updates.length===901
+   && payments.exceptions.length===0 && adjusted.length===28 && salesAndProfitUnchanged
+   && after.totals.pending===0 && after.totals.sale===1166522.19 && after.totals.netProfit===331738.52
+   && prior.payments.updates.every((u:Row)=>orders.some(o=>o.id===u.id && o.version===u.version))
+   && prior.payments.protectedOrders.every((id:string)=>payments.protectedOrders.includes(id))
+   && [...approved.keys()].every(id=>byId.has(id));
+  const summary={validated,adjustedOrders:adjusted.length,project:PROJECT,business:'bm',generatedAt:now,mode:prior?'READ_ONLY_V3':'READ_ONLY_V2',productionWrites:0,
     counts:payments.counts,amounts:payments.amounts,financialBefore:before.totals,financialAfterSimulation:after.totals,
     salesAndProfitUnchanged,partnersBefore:auditPartners(before.totals),partnersAfterSimulation:auditPartners(after.totals),
     reservations:gap.summary,providers:providers.summary,
@@ -56,12 +85,13 @@ async function run() {
       unscoped:Object.fromEntries(names.map(n=>[n,rows[n].filter(r=>!r.data.business_id).length]))},
     amountDisagreements:{count:payments.exceptions.length,canonicalSale:sumMoney(payments.exceptions.map(r=>r.canonicalSale||0)),
       auditedSale:sumMoney(payments.exceptions.map(r=>r.auditedSale||0)),storedSale:sumMoney(payments.exceptions.map(r=>r.storedSale||0))}};
-  const dir=resolve('tmp','year-end-reset-v2-'+now.replace(/[:.]/g,'-'));
+  const dir=resolve('tmp',(prior?'year-end-reset-v3-':'year-end-reset-v2-')+now.replace(/[:.]/g,'-'));
   mkdirSync(dir,{recursive:true,mode:0o700});
   writeFileSync(resolve(dir,'summary.json'),JSON.stringify(summary,null,2),{mode:0o600});
   writeFileSync(resolve(dir,'plan-private.json'),JSON.stringify({summary,payments,gap,providers,
    credits:nonzeroCredits.map(r=>({id:r.id,amount:r.data.credit_balance})),
    outstandingReturnIds:outstandingReturns.map(r=>r.id),unverifiedCollectionIds:unverifiedCollections.map(r=>r.id)},null,2),{mode:0o600});
+  if(prior && !validated) process.exitCode=1;
   console.log(JSON.stringify({...summary,localReportDirectory:dir},null,2));
  }finally{await deleteApp(app)}
 }

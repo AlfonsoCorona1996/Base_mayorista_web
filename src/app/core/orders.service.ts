@@ -386,6 +386,7 @@ interface OrderItemsMutationResponse {
 }
 
 export interface Order {
+  historical_basis_2026?: import("./order-financials").HistoricalBasis2026 | null;
   created_by?: OrderCreator | null;
   order_id: string;
   business_id: BusinessId;
@@ -2515,6 +2516,8 @@ export class OrdersService {
     };
     return {
       order_id: id,
+      ...(data.business_id === "bm" && data.historical_basis_2026?.order_id === id
+        ? { historical_basis_2026: data.historical_basis_2026 } : {}),
       created_by: normalizeOrderCreator(data.created_by),
       business_id: normalizeBusinessId(data.business_id),
       customer_id: data.customer_id || "",

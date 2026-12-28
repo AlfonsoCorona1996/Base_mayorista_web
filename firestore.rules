@@ -220,6 +220,7 @@ service cloud.firestore {
     match /orders/{orderId} {
       allow read: if canReadBusinessResource();
       allow create: if (isAdmin() || isOperativo())
+        && !request.resource.data.keys().hasAny(["historical_basis_2026"])
         && (!request.resource.data.keys().hasAny(["settlement_status"]) || settlementIsReset(request.resource.data) || canSettle())
         && canCreateBusinessResource();
 
@@ -231,7 +232,7 @@ service cloud.firestore {
       allow update: if (
           isAdmin()
           // Los cambios normales a items pasan por el backend autoritativo.
-          && !changedKeys().hasAny(["items"])
+          && !changedKeys().hasAny(["items", "historical_basis_2026"])
           && (!settlementChanged() || settlementIsReset(request.resource.data) || canSettle())
           && canUpdateBusinessResource()
         )

@@ -18,27 +18,33 @@ const orderKey = (raw, orders) => {
   return orders.has(prefix) ? prefix : s;
 };
 
-export function simulatePaidOrders(rows, { financials, audit, now }) {
+export function simulatePaidOrders(rows, { financials, audit, now, approved = new Map() }) {
   const orders = rows.filter(bm);
   const updates = [], exceptions = [], protectedOrders = [];
   for (const row of orders) {
-    const d = row.data;
+    const d = { ...row.data, order_id: row.id };
     if (terminal(d)) { protectedOrders.push(row.id); continue; }
     const f = financials(d);
     const a = audit({ ...d, order_id: row.id });
     const canonicalSale = cash(f.netAmount), auditedSale = cash(a.sale);
     const storedSale = cash(d.totals?.net_amount ?? d.totals?.total_amount);
     const previousPaid = cash(d.totals?.paid_amount);
-    // A nonzero difference between the UI and the financial audit cannot be
-    // solved by assigning an arbitrary paid amount. Preserve the sale and flag it.
-    if (canonicalSale === null || auditedSale === null || canonicalSale < 0
-      || canonicalSale !== auditedSale || (storedSale !== null && storedSale !== canonicalSale)) {
+    const ref = approved.get(row.id);
+    const authorized = ref && ref.reason === 'amount_disagreement' && d.business_id === 'bm'
+      && ref.auditedSale === auditedSale && ref.canonicalSale === canonicalSale
+      && ref.storedSale === storedSale && ref.previousPaid === previousPaid;
+    const disputed = canonicalSale !== auditedSale || (storedSale !== null && storedSale !== canonicalSale);
+    if (canonicalSale === null || auditedSale === null || canonicalSale < 0 || auditedSale < canonicalSale
+      || (disputed && !authorized) || (ref && !authorized)) {
       exceptions.push({ id: row.id, status: d.status ?? null, reason: 'amount_disagreement',
         canonicalSale, auditedSale, storedSale, previousPaid, incomplete: !!a.incomplete });
       continue;
     }
-    const targetPaid = canonicalSale;
+    const targetPaid = authorized ? auditedSale : canonicalSale;
+    const useBasis = authorized && auditedSale > canonicalSale;
     const patch = {
+      ...(useBasis ? {historical_basis_2026:{source:'bm-admin-v2-20261228',order_id:row.id,
+        operational:canonicalSale,audited:auditedSale}} : {}),
       status: 'closed', delivery_status: 'delivered', customer_payment_status: 'collected',
       collection_status: 'paid', collection_reminder_at: null, current_holder_location: 'customer',
       totals: { ...(d.totals || {}), paid_amount: targetPaid, balance_due: 0, overpayment_amount: 0 },
@@ -52,7 +58,7 @@ export function simulatePaidOrders(rows, { financials, audit, now }) {
       ...((['pending','failed'].includes(d.inventory_sync?.status) || (!d.inventory_sync && (d.items || []).some(i => i.inventory_id)))
         ? {inventory_sync:{...(d.inventory_sync || {}),status:'resolved_manual',scope:'close',
           resolved_by:'year_end_reset_2026',resolution_note:'Reinicio de inventario físico solicitado; sin crear consumos históricos ficticios.'}} : {}),
-      year_end_reset_2026:{recorded_at:now, previous_status:d.status??null, previous_totals:d.totals??null,
+      year_end_reset_2026:{recorded_at:now, canonicalSale, auditedSale, storedSale, previousPaid, previous_status:d.status??null, previous_totals:d.totals??null,
         no_cash_receipt_created:true, settlement_unchanged:true, delivery_date_estimated:!d.delivered_at},
     };
     const next = { ...d, ...patch };
@@ -66,7 +72,7 @@ export function simulatePaidOrders(rows, { financials, audit, now }) {
       exceptions.push({id:row.id,reason:'simulation_invariant',canonicalSale,auditedSale,storedSale,previousPaid});
       continue;
     }
-    const unchanged = d.status === 'closed' && d.delivery_status === 'delivered' && d.delivered_at
+    const unchanged = !authorized && d.status === 'closed' && d.delivery_status === 'delivered' && d.delivered_at
       && d.customer_payment_status === 'collected' && d.collection_status === 'paid'
       && previousPaid === targetPaid && cash(d.totals?.balance_due) === 0 && cash(d.totals?.overpayment_amount ?? 0) === 0
       && !patch.packages && !patch.packing && !patch.dispatch_request && !patch.inventory_sync;
