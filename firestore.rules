@@ -220,6 +220,7 @@ service cloud.firestore {
     match /orders/{orderId} {
       allow read: if canReadBusinessResource();
       allow create: if (isAdmin() || isOperativo())
+        && !request.resource.data.keys().hasAny(["historical_basis_2026"])
         && (!request.resource.data.keys().hasAny(["settlement_status"]) || settlementIsReset(request.resource.data) || canSettle())
         && canCreateBusinessResource();
 
@@ -231,7 +232,7 @@ service cloud.firestore {
       allow update: if (
           isAdmin()
           // Los cambios normales a items pasan por el backend autoritativo.
-          && !changedKeys().hasAny(["items"])
+          && !changedKeys().hasAny(["items", "historical_basis_2026"])
           && (!settlementChanged() || settlementIsReset(request.resource.data) || canSettle())
           && canUpdateBusinessResource()
         )
@@ -694,6 +695,14 @@ service cloud.firestore {
       allow create: if canCreateBusinessResource() && (isAdmin() || isOperativo());
       allow update: if canUpdateBusinessResource() && (hasCapability("cap.validation.confirm_stock") || hasCapability("cap.validation.override_stock") || hasSection("sections.catalogo"));
       allow delete: if canReadBusinessResource() && isSuperAdmin();
+    }
+
+    // Mensaje original de WhatsApp que muestra Validación. Lo escribe solo el backend (Admin SDK);
+    // la app lo lee por id. Los documentos reales no tienen business_id: cuentan como "bm".
+    // (resourceBusinessId() no sirve aquí: leer un campo inexistente es un error, no null.)
+    match /raw_posts/{rawPostId} {
+      allow get: if hasBusiness(resource.data.get("business_id", "bm"))
+        && (sectionOn("sections.validacion") || sectionOn("sections.catalogo"));
     }
 
     match /catalog_products/{productId} {
