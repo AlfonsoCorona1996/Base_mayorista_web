@@ -4,6 +4,12 @@ Todos los cambios relevantes del frontend se documentan aquí. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa
 [Versionado Semántico](https://semver.org/lang/es/).
 
+## [2.9.1] - 2026-12-29
+
+### Añadido
+
+- Solicitudes permite consultar un rango de fechas de México con todos los estados y revisar por separado las fotos pendientes.
+
 ## [2.9.0] - 2026-12-28
 
 ### Añadido

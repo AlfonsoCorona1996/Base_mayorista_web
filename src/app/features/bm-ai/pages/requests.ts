@@ -1,7 +1,9 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Subscription, firstValueFrom } from 'rxjs';
+import { Subscription, firstValueFrom, from, timeout, Observable, map } from 'rxjs';
+import { readLines, display } from '../data/preparation';
+import { rangePage } from '../data/request-range';
 import { OpsApi, failure } from '../data/ops-api';
 import { OpsActions } from '../data/ops-actions';
 import { OpsChrome } from '../data/ops-chrome';
@@ -79,10 +81,23 @@ const REVIEWABLE = new Set(['model_uncertain', 'link_not_exact', 'product_link_u
         </select></label>
       <label class="group-by"><span class="icon" aria-hidden="true">tune</span><span class="sr-only">Agrupar por</span>
         <select class="input" (change)="setView($any($event.target).value)">
-          @for (v of views; track v.id) { <option [value]="v.id" [selected]="v.id === view()">{{ v.id === 'lista' ? 'Agrupar: no' : 'Agrupar: ' + v.label.toLowerCase() }}</option> }
+          @for (v of views; track v.id) { <option [disabled]="!!range() && v.id === 'proveedor'" [value]="v.id" [selected]="v.id === view()">{{ v.id === 'lista' ? 'Agrupar: no' : 'Agrupar: ' + v.label.toLowerCase() }}</option> }
         </select></label>
       </div>
     </div>
+    <div class="dates" [class.open]="filtersOpen() || !!range()">
+        <label>Desde<input #start class="input" type="date" (input)="startDate.set(start.value)" [value]="startDate()" /></label>
+        <label>Hasta<input #end class="input" type="date" (input)="endDate.set(end.value)" [value]="endDate()" /></label>
+        <button type="button" class="btn" [disabled]="!startDate() || !endDate() || startDate() > endDate()"
+          (click)="setRange(start.value, end.value)">Aplicar fechas</button>
+        @if (range()) {
+          <button class="btn ghost" type="button" (click)="setRange(null, null)">Quitar fechas</button>
+        }
+        @if (startDate() && endDate() && startDate() > endDate()) { <span role="alert">Revisa el orden de las fechas.</span> }
+    </div>
+    @if (range(); as r) {
+      <p class="meta scope">Del {{ display(r.start) }} al {{ display(r.end) }} · Total incluye cerradas. Las fotos pendientes se muestran aparte.</p>
+    }
     @if (activeFilters().length) {
       <p class="active">
         @for (f of activeFilters(); track f.key) {
@@ -151,7 +166,7 @@ const REVIEWABLE = new Set(['model_uncertain', 'link_not_exact', 'product_link_u
       @if (error() && !page()) {
         <bm-empty tone="error" icon="cloud_off" heading="No se pudieron cargar las solicitudes" [text]="error()" action="Reintentar" (act)="load()" />
       } @else if (page(); as p) {
-        <bm-intake-tray kind="requests" (changed)="refresh()" />
+        <bm-intake-tray kind="requests" [range]="range()" (changed)="refresh()" />
         @if (reviewable().length) {
           <div class="batch-review" role="region" aria-label="Revisión por lote">
             <span class="icon" aria-hidden="true">fact_check</span>
@@ -178,14 +193,14 @@ const REVIEWABLE = new Set(['model_uncertain', 'link_not_exact', 'product_link_u
             }
             <ul class="rows">
               @for (l of group.lines; track l.id) {
-                <li><bm-request-row [line]="l" [busy]="actions.busy().get(l.id) ?? null" [selectable]="true" [selected]="selected().has(l.id)"
+                <li><bm-request-row [showDate]="!!range()" [line]="l" [busy]="actions.busy().get(l.id) ?? null" [selectable]="true" [selected]="selected().has(l.id)"
                   (decided)="decide($event)" (partial)="partial.set(l)" (assign)="assignLine(l)" (review)="reviewLine.set(l)"
                   (identify)="clientLine.set(l)" (open)="openLine(l.id)" (photos)="photosOf(l)" (toggle)="toggle(l.id)" /></li>
               }
             </ul>
           </section>
         } @empty {
-          @if (q() || activeFilters().length) {
+          @if (q() || range() || activeFilters().length) {
             <bm-empty icon="search_off" heading="Sin resultados" text="Ninguna solicitud coincide con los filtros." action="Quitar filtros" (act)="clearFilters()" />
           } @else if (state() === 'espera') {
             <bm-empty icon="task_alt" heading="No hay solicitudes interpretadas en espera" text="Las solicitudes que el agente interprete aparecerán aquí listas para confirmar o negar. Las posibles solicitudes todavía sin interpretar están en «Por interpretar»." />
@@ -246,6 +261,12 @@ const REVIEWABLE = new Set(['model_uncertain', 'link_not_exact', 'product_link_u
     .kpi-label { font-size: 0.875rem; font-weight: 600; color: var(--bm-ink-2); white-space: nowrap; }
     .kpi strong { font-size: 1.375rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
     .chev { display: none; color: var(--bm-muted); }
+    .dates { display: none; gap: 8px; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: end; margin-bottom: 12px; }
+    .dates.open { display: grid; }
+    @container (min-width: 700px) { .dates { display: grid; } }
+    .dates label { min-width: 0; font-size: var(--bm-t-meta); }
+    .dates input { display: block; width: 100%; min-width: 0; box-sizing: border-box; padding-inline: 6px; font-size: 16px; }
+    @media (min-width: 760px) { .dates { grid-template-columns: repeat(4,minmax(0,1fr)); } }
     .filters { display: grid; gap: var(--ui-space-8); margin-bottom: var(--ui-space-12); }
     .search-row { display: flex; gap: var(--ui-space-8); }
     .toggle { flex: none; gap: 6px; }
@@ -354,8 +375,18 @@ export class RequestsPage {
   readonly variant = variantText;
   private readonly params = toSignal(this.route.queryParamMap, { requireSync: true });
   readonly q = computed(() => this.params().get('q') ?? '');
-  readonly state = computed(() => STATES.find(s => s.id === this.params().get('estado'))?.id ?? 'espera');
-  readonly view = computed<ViewId>(() => VIEWS.find(v => v.id === this.params().get('vista'))?.id ?? 'lista');
+  readonly startDate = linkedSignal(() => this.range()?.start ?? '');
+  readonly endDate = linkedSignal(() => this.range()?.end ?? '');
+  readonly display = display;
+  readonly range = computed(() => {
+    const start = this.params().get('desde'), end = this.params().get('hasta');
+    return start && end && start <= end ? { start, end } : null;
+  }, { equal: (a,b) => a?.start === b?.start && a?.end === b?.end });
+  setRange(desde: string | null, hasta: string | null) {
+    this.nav({ desde, hasta, estado: 'todas', vista: null, pagina: null });
+  }
+  readonly state = computed(() => STATES.find(s => s.id === this.params().get('estado'))?.id ?? (this.range() ? 'todas' : 'espera'));
+  readonly view = computed<ViewId>(() => VIEWS.find(v => v.id === this.params().get('vista') && !(this.range() && v.id === 'proveedor'))?.id ?? 'lista');
   readonly size = computed(() => SIZES.find(n => n === Number(this.params().get('por_pagina'))) ?? 10);
   readonly pageNo = computed(() => Math.max(1, Math.trunc(Number(this.params().get('pagina')) || 1)));
   readonly offset = computed(() => (this.pageNo() - 1) * this.size());
@@ -398,7 +429,7 @@ export class RequestsPage {
     if (f.cycle) out.push({ key: 'ciclo', label: 'Un ciclo' });
     return out;
   });
-  readonly activeCount = computed(() => this.activeFilters().length + (this.view() !== 'lista' ? 1 : 0));
+  readonly activeCount = computed(() => this.activeFilters().length + Number(!!this.range()) + (this.view() !== 'lista' ? 1 : 0));
   // Requests whose only open points are the agent's interpretation (a person settles them in one review) and,
   // possibly, the supplier assignment (a separate operational step). Missing indispensable data is never batched.
   readonly reviewable = computed(() => (this.page()?.items ?? []).filter(l => l.state !== 'closed' && l.missing.some(c => REVIEWABLE.has(c)) &&
@@ -430,7 +461,7 @@ export class RequestsPage {
     inject(OpsChrome).set({ title: 'Solicitudes', subtitle: 'Pedidos detectados en el grupo de pedidos', icon: 'shopping_cart', contextOnPhone: false,
       action: { label: 'Agregar solicitud', icon: 'add', run: () => this.manual.set(true) } });
     effect(() => {
-      this.q(); this.state(); this.filters(); this.size(); this.pageNo(); const view = this.view();
+      this.range(); this.q(); this.state(); this.filters(); this.size(); this.pageNo(); const view = this.view();
       untracked(() => {
         this.selected.set(new Set());
         // The list also feeds the state counts, so it loads in the supplier view too.
@@ -449,13 +480,33 @@ export class RequestsPage {
     return { q: this.q(), state: STATES.find(s => s.id === this.state())!.api, supplier: f.supplier, seller: f.seller,
       product: f.product, cycle: f.cycle, offset: this.offset(), limit: this.size() };
   }
+  private snapshot?: { key: string; rows: Line[]; version: string };
+  private fetchPage(): Observable<LinePage> {
+    const range = this.range();
+    const query = this.query();
+    if (!range) { this.snapshot = undefined; return this.api.lines(query); }
+    const { state, offset, limit, ...filters } = query;
+    const key = JSON.stringify(filters);
+    const project = (s: { rows: Line[]; version: string }) => rangePage(s.rows, range, state, offset, limit, s.version);
+    if (this.snapshot?.key === key) return from([project(this.snapshot)]);
+    let version = '';
+    return from(readLines(async cursor => {
+      const page = await firstValueFrom(this.api.lines({ ...filters, state: 'all', offset: cursor, limit: 100 })
+        .pipe(timeout(20000), takeUntilDestroyed(this.destroy)));
+      version = page.version;
+      return page;
+    })).pipe(map(rows => {
+      this.snapshot = { key, rows, version };
+      return project(this.snapshot);
+    }));
+  }
   load() {
     this.sub?.unsubscribe();
     this.error.set('');
-    const key = 'lines:' + JSON.stringify(this.query());
-    const cached = this.cache.get<LinePage>(key);
+    const key = 'lines:' + JSON.stringify([this.query(), this.range()]);
+    const cached = this.range() ? undefined : this.cache.get<LinePage>(key);
     if (cached) this.page.set(cached);
-    this.sub = this.api.lines(this.query()).subscribe({ next: p => { this.page.set(p); this.cache.set(key, p); },
+    this.sub = this.fetchPage().subscribe({ next: p => { this.page.set(p); if (!this.range()) this.cache.set(key, p); },
       error: e => { if (!cached) this.error.set(failure(e).message); } });
   }
   loadPurchases() {
@@ -469,7 +520,9 @@ export class RequestsPage {
     this.home.load();
     this.tick.update(n => n + 1);
     if (this.view() === 'proveedor') this.loadPurchases();
-    this.api.lines(this.query()).pipe(takeUntilDestroyed(this.destroy)).subscribe({ next: p => {
+    this.snapshot = undefined;
+    this.sub?.unsubscribe();
+    this.sub = this.fetchPage().subscribe({ next: p => {
       this.page.set(p);
       const ids = new Set(p.items.map(l => l.id));
       this.selected.set(new Set([...this.selected()].filter(id => ids.has(id))));
@@ -483,11 +536,11 @@ export class RequestsPage {
     if (this.searchTimer) clearTimeout(this.searchTimer);
     this.searchTimer = setTimeout(() => this.nav({ q: value.trim() || null, pagina: null }), 250);
   }
-  setState(id: string) { this.nav({ estado: id === 'espera' ? null : id, pagina: null, vista: this.view() === 'proveedor' ? null : this.params().get('vista') }); }
+  setState(id: string) { this.nav({ estado: id === 'espera' && !this.range() ? null : id, pagina: null, vista: this.view() === 'proveedor' ? null : this.params().get('vista') }); }
   setView(id: string) { this.nav({ vista: id === 'lista' ? null : id, pagina: null }); }
   setParam(key: string, value: string) { this.nav({ [key]: value || null, pagina: null }); }
   goPage(n: number) { this.nav({ pagina: n === 1 ? null : String(n) }, false); }
-  clearFilters() { this.nav({ q: null, proveedor: null, vendedora: null, producto: null, ciclo: null, pagina: null }); }
+  clearFilters() { this.nav({ desde: null, hasta: null, q: null, proveedor: null, vendedora: null, producto: null, ciclo: null, pagina: null }); }
   filterProduct(id: string | undefined) { if (id) this.nav({ producto: id, vista: null, estado: 'todas', pagina: null }, false); }
   openLine(id: string) { this.nav({ solicitud: id }, false); }
   closeLine() { this.nav({ solicitud: null }); }

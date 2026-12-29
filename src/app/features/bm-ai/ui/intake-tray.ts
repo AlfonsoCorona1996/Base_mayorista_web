@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
+import { inRange, RequestRange } from '../data/request-range';
 import { OpsApi, failure } from '../data/ops-api';
 import { OpsActions } from '../data/ops-actions';
 import { EXCEPTION, recognitionIssue } from '../data/ops-format';
@@ -126,6 +127,7 @@ export class BmIntakeTray {
   private readonly pulse = inject(OpsPulse);
   private readonly cache = inject(OpsCache);
   private readonly destroy = inject(DestroyRef);
+  readonly range = input<RequestRange | null>(null);
   readonly kind = input<'publications' | 'requests'>('publications');
   readonly changed = output<void>();
   readonly data = signal<Intake | null>(null);
@@ -134,7 +136,9 @@ export class BmIntakeTray {
   readonly busy = signal(false);
   private readonly items = computed<Item[]>(() => {
     const d = this.data();
-    return !d ? [] : this.kind() === 'publications' ? d.publications : d.requests;
+    if (!d || this.kind() === 'publications') return d?.publications ?? [];
+    const range = this.range();
+    return range ? d.requests.filter(r => inRange(r.createdAt, range)) : d.requests;
   });
   readonly actionable = computed(() => this.items().filter(i => i.exception?.actionable));
   readonly queued = computed(() => this.items().length - this.actionable().length);

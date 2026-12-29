@@ -287,6 +287,10 @@ describe('Base Mayorista AI V1', () => {
     }
     async function check(component: Type<unknown>) {
       const fixture = render(component);
+      if (fixture.componentInstance instanceof RequestsPage) {
+        fixture.componentInstance.filtersOpen.set(true);
+        fixture.detectChanges();
+      }
       await flush(); fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges();
       const host: HTMLElement = fixture.nativeElement;
       document.body.appendChild(host);

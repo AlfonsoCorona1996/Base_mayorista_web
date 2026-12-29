@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { day, display } from '../data/preparation';
 import { AgePipe, CLIENT_CODES, MoneyPipe, driftLabel, missingLabel } from '../data/ops-format';
 import { Line } from '../data/ops-models';
 import { BmPhoto } from './photo';
@@ -49,7 +50,7 @@ export interface DecisionIntent { line: Line; confirmed: number; denied: number;
           <dd [class.missing]="!l.supplier">{{ l.supplier?.name ?? 'Sin proveedor' }}</dd></div>
       </dl>
       <div class="status">
-        @if (l.createdAt) { <span class="age"><span class="icon" aria-hidden="true">schedule</span>{{ l.createdAt | bmAge }}</span> }
+        @if (l.createdAt) { <span class="age"><span class="icon" aria-hidden="true">schedule</span>{{ showDate() ? localDate(l.createdAt) : (l.createdAt | bmAge) }}</span> }
         @if (l.previousPilot) { <span class="tag" title="Solicitud del piloto anterior: se conserva tal como quedó">Piloto 1</span> }
         @if (l.completedByRules) { <span class="tag" title="El agente no relacionó la foto; la clienta se tomó del nombre escrito después">Completada por reglas</span> }
         @if (blocked()) { <span class="tag warn"><span class="icon" aria-hidden="true">lock</span>Bloqueada</span> }
@@ -203,6 +204,8 @@ export interface DecisionIntent { line: Line; confirmed: number; denied: number;
   `],
 })
 export class BmRequestRow {
+  readonly showDate = input(false);
+  readonly localDate = (ms: number) => display(day(ms));
   readonly line = input.required<Line>();
   readonly busy = input<'confirm' | 'deny' | 'other' | null>(null);
   readonly selectable = input(false);
