@@ -30,29 +30,43 @@ Una misma vista accesible desde la ficha de la clienta y desde el producto. Mant
 3. Permitir marcar ofrecida, aceptada, descartada o no volver a ofrecer. Respetar cancelaciones y evitar insistir si ya se atendió o rechazó. No mandar mensajes automáticos. Al aceptar, vincular una única solicitud activa y comprobar existencia actual. Historial intacto.
 4. Primer prototipo con filtros y relaciones verificadas. La IA en beta podrá sugerir similitudes posteriormente y nunca será requisito.
 
-## D13 · Una identidad por bolsa, un conteo por visita
+## D13 · Una identidad por paquete, un conteo por visita
 
 ### Evidencia del flujo actual
 
 En [PedidoDetalle](../../src/app/features/pedidos/pedido-detalle.ts#L4734-L4739) la numeración depende de cajas del pedido. El [texto visible](../../src/app/features/pedidos/pedido-detalle.ts#L6605-L6616) usa cuatro caracteres finales del ID y contempla 1/1 como valor de respaldo. El [QR actual](../../src/app/features/pedidos/pedido-detalle.ts#L6730-L6747) incluye pedido, paquete y datos de la impresión. La [parada](../../src/app/services/route-runs.service.ts#L285-L354) reúne pedidos y suma cantidades. Dos pedidos individuales pueden producir dos 1/1 válidos para sus pedidos pero engañosos para la visita. También queda obsoleto un 1/1 si se agrega una bolsa al mismo pedido. Reutilizar los identificadores exige validar el lector y la unicidad de registros anteriores.
 
-### Flujo inmediato · Empezar una bolsa sin cerrar
+### Flujo inmediato · Identificar desde la primera prenda
 
-**Confirmado por operación.** Hay cortes semanales. Se empieza a apartar incluso sin conocer todas las llegadas. Habitualmente el equipo prepara la mercancía por la noche y el repartidor la carga por su cuenta sin utilizar la aplicación. El modelo de impresora y el papel compatible siguen sin verificarse.
+**Confirmado por operación.** Hay cortes semanales. El equipo a veces coloca la etiqueta sin despegar sobre ropa doblada y otras veces empieza directamente en bolsa. El tamaño final puede cambiar. Se empieza a apartar incluso sin conocer todas las llegadas. Habitualmente el equipo prepara la mercancía por la noche y el repartidor la carga por su cuenta sin utilizar la aplicación. El modelo de impresora y el papel compatible siguen sin verificarse.
 
-1. Desde la clienta, elegir «Iniciar bolsa e imprimir nombre». Si ya tiene bolsas abiertas, ofrecer continuar una existente, reimprimir su identificación o iniciar otra. La reimpresión conserva el ID y no crea una bolsa adicional.
-2. Guardar la identidad antes de imprimir. Una falla de impresión permite reintentar sobre la misma bolsa. Registrar la sudadera una vez y añadir otras prendas conforme lleguen. Imprimir no cierra el empaque, no confirma otros productos ni emite una nota. Una bolsa vacía no cuenta como lista para salir.
-3. La bolsa puede quedar abierta entre cortes sin perder su vínculo. La aplicación muestra el contenido actual. La etiqueta física solo identifica. Si se requiere detalle, ofrecerlo al cerrar en un documento separado.
+1. Desde la clienta elegir «Iniciar paquete e imprimir nombre». Si ya tiene paquetes en preparación, mostrar su contenido y ofrecer continuar uno, reimprimir o iniciar otro.
+2. Crear una sola identidad antes de imprimir. La etiqueta puede acompañar ropa doblada o una bolsa. Mientras se prepara, las prendas están apartadas y localizables. Imprimir no confirma empaque final, no genera nota y no incorpora el paquete a la ruta.
+3. Añadir las piezas al mismo paquete durante la semana o entre cortes. Al terminar, revisar contenido y cerrar el paquete para que se pueda seleccionar en una salida. La aplicación no necesita conocer el tipo ni el tamaño de bolsa.
 4. Al preparar la visita por la noche, seleccionar las bolsas que sí van y dejar juntas las de la misma entrega. Propuesta sin comprar equipo: hoja de carga por visita con nombre, cantidad esperada y una casilla por código. Si la visita incluye varias bolsas, se puede añadir una marca removible de grupo con el total y la posición. Consultar esa misma hoja al entregar.
 5. Las bolsas abiertas o retenidas quedan fuera de la zona de carga. Los cambios posteriores los resuelve el equipo responsable antes de la salida con revisión de la hoja y marcas. Si hay diferencias, el repartidor identifica el código y lo comunica sin operar el sistema. Validar con el equipo quién atiende una diferencia cuando carga solo.
 
 Ejemplo de hoja para una visita: «María A. · Zona Centro · 2 bolsas · □ BM-4821 · □ BM-7294». Una tercera bolsa que sigue esperando en almacén no aparece en esa visita. Empezar con el formato disponible y verificar legibilidad real antes de adoptar rollos pequeños.
 
+### Cambio de bolsa y reimpresión · 28 de diciembre
+
+**Criterio de diseño.** El código identifica el conjunto de mercancía que se prepara para salir junto. Cambiar el envoltorio no cambia la identidad. Mantener una única acción visible «Reimprimir etiqueta» en la ficha del paquete, abierto o cerrado, sin pedir otra captura, modificar piezas, reservar otra vez ni alterar el cierre. Usar el mismo código y QR de identificación. Una copia impresa nunca cuenta como una unidad adicional.
+
+| Situación | Acción | Resultado |
+|---|---|---|
+| Sudadera doblada | Mantener el papel protector y sujetar la etiqueta al separador del conjunto | Una preparación identificada, cero paquetes listos |
+| La ropa pasa a una bolsa | Pegar la etiqueta original si se conserva | Mismo paquete, sin recaptura |
+| La etiqueta ya estaba pegada y se necesita una bolsa mayor | Trasladar todo y reimprimir si hace falta. Retirar o inutilizar la etiqueta anterior antes de reutilizar la bolsa | Un solo código activo. Si solo cambia el empaque físico, no hay que reabrir |
+| Se incorpora un cobertor y cabe todo en una bolsa mayor | Agregar el cobertor al mismo paquete. Si estaba cerrado, reabrir, revisar y volver a cerrar | Una unidad para reparto, con contenido actualizado |
+| El cobertor viaja aparte | Crear otro paquete con código propio y asignar únicamente su contenido | Dos unidades si salen en la misma visita. Actualizar el control de salida |
+
+**Método físico a probar.** Un espacio separado por paquete, con identificación visible desde arriba. Usar una charola o separador reutilizable si las prendas esperan sin bolsa. Pegar la etiqueta al decidir el envoltorio final. Evitar papel suelto entre pilas. Ningún paso requiere registrar la charola ni comprar material. Si queda una etiqueta duplicada, verificar el contenido antes de cargar y retirar la copia sobrante.
+
 ### Diseño propuesto
 
 | Elemento | Contenido y vigencia |
 |---|---|
-| Identificador de bolsa | Único, permanente y distinto del pedido o posición. QR con identificador opaco y código legible con control de duplicados. El código corto actual por sí solo no basta |
+| Identificador de paquete | Único, permanente y distinto del pedido o posición. QR con identificador opaco y código legible con control de duplicados. El código corto actual por sí solo no basta |
 | Etiqueta base | Disponible desde la primera prenda. Nombre grande, referencia para distinguir homónimas, código de bolsa y QR. Sin ordinal, cantidad de piezas, contenido, estado, saldo ni fecha de ruta. Sustituir si cambia la identidad impresa |
 | Lista de entrega de la parada | Clienta, destino y visita concreta, con las bolsas seleccionadas por identidad. Solo contar las activas asignadas a esa entrega. Mantener separadas otras direcciones, fechas, negocios y salidas. Nunca agrupar por nombre solamente |
 | Identificación de salida | El equipo de empaque deja lista por la noche la hoja impresa con códigos, casillas y total por visita. Si se necesita numeración en cada bolsa, imprimir adhesivos pequeños con referencia de visita, revisión y posición 1/2, 2/2. Cubrir el contador anterior sin tapar el QR |

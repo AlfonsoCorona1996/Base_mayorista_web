@@ -51,7 +51,7 @@ Control final de $750 entre anticipo y cobros. Si el proveedor solo promete las 
 | D10 | ¿Qué pasa si la caja no sale o regresa? | Definir por separado reserva, caja, nota, ruta y nueva mercancía | Empaque y reparto |
 | D11 | ¿Qué cambia al editar precios? | Venta, costo y proveedor independientes, con detalle opcional por origen | Compras y administración |
 | D12 | ¿Qué ofrecer a quien no recibió? | Diferenciar coincidencia exacta y alternativa. Confirmar interés antes de reactivar | Ventas |
-| D13 | ¿Cómo distinguir paquetes de varias semanas? | Imprimir nombre desde la primera prenda sin cerrar. Preparar por la noche la lista física por visita. El repartidor carga sin app | Empaque y reparto |
+| D13 | ¿Cómo distinguir paquetes de varias semanas? | Identificar ropa doblada o embolsada desde la primera prenda. Al cambiar de bolsa, reimprimir el mismo paquete. Preparar por la noche la lista física por visita. El repartidor carga sin app | Empaque y reparto |
 
 [Casos de D11 a D13 y evidencia de etiquetas actuales](02-PRECIOS-Y-PAQUETES.md)
 

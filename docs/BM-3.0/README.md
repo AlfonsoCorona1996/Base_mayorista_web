@@ -1,6 +1,6 @@
 # Base Mayorista 3.0 · Plan maestro v1.0
 
-Actualizado el 27 de diciembre de 2026 · Propuesta en revisión · Fase 02 iniciada · Validaciones de fase 01 abiertas
+Actualizado el 28 de diciembre de 2026 · Propuesta en revisión · Fase 02 iniciada · Validaciones de fase 01 abiertas
 
 **Resultado esperado.** Si una clienta pide tres sábanas y solo llegan dos, el equipo podrá entregar y cobrar dos. La tercera seguirá visible tanto en su expediente como en la lista de pendientes, con responsable, antigüedad y siguiente acción. Cuando llegue, se podrá incluir junto con productos nuevos sin copiar la solicitud ni reabrir la nota anterior.
 
@@ -76,3 +76,4 @@ Cada revisión debe indicar fecha, responsable, evidencia y preguntas abiertas. 
 | 2026-12-27 | [Decisión de diseño sobre flexibilidad](02-CORRECCIONES.md). Se corrigen TC12 y TC27 y se proponen TC31–TC38 | Probar selección parcial, negadas y corrección de caja sin depender de IA |
 | 2026-12-27 | D11–D13 y TC39–TC48 propuestos | Validar precios independientes, recuperación de demanda y una entrega con dos bolsas de semanas distintas |
 | 2026-12-27 | [D13 · Identificación desde la primera prenda](02-PRECIOS-Y-PAQUETES.md) y TC49–TC52. El repartidor carga sin app | Validar con bolsa y papel reales. [Estación de lectura futura](FUTURO-LECTOR.md) fuera del piloto y sin compra prevista |
+| 2026-12-28 | [D13 · Identidad del paquete independiente de la bolsa](02-PRECIOS-Y-PAQUETES.md) y TC53–TC55 | Ensayar ropa doblada, cambio de bolsa y división física con un cobertor |

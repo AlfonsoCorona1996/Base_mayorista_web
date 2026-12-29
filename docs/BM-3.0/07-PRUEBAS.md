@@ -58,6 +58,9 @@ P0 bloquea el piloto manual. P0-IA bloquea únicamente la futura integración as
 | R50 · Reimpresión | P0 | TC50 · Simular papel agotado y reintentar la etiqueta de la misma bolsa | Un ID y una bolsa. No duplicar reserva, prenda ni salida |
 | R51 · Carga sin pantalla | P0 | TC51 · Preparar de noche dos bolsas para cargar y una retenida. Entregar solo papel al repartidor | La hoja identifica las dos correctas y permite detectar una ausente. La retenida sigue en almacén |
 | R52 · Cambio después de imprimir | P0 | TC52 · Añadir una pieza a una bolsa abierta y luego abrir otra para la visita | La primera conserva su identificación. Sustituir la hoja y marcas afectadas si cambia la composición de la visita |
+| R53 · Sin bolsa inicial | P0 | TC53 · Identificar ropa doblada y trasladarla a su primera bolsa usando la misma etiqueta | Un paquete en preparación, una reserva por pieza y cero salidas hasta cierre y selección |
+| R54 · Cambiar envoltorio | P0 | TC54 · Reimprimir dos veces tras pasar de una bolsa chica a una mayor. Repetir con paquete cerrado | Mismo ID y QR, mismas piezas, cierre y reservas. Sin paquete ni nota extra. Cotejar que solo viaje una etiqueta vigente |
+| R55 · Cobertor | P0 | TC55 · Agregar un cobertor al mismo paquete o enviarlo en otro. Si estaba cerrado, revisar contenido antes de cerrar de nuevo | Una unidad si todo viaja junto, dos códigos diferentes si se separa. Una sola asignación del cobertor y control de salida actualizado |
 
 ## Cómo validar
 
