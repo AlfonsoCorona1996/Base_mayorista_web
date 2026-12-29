@@ -106,8 +106,8 @@ interface Tab { path: string; label: string; icon: string; exact: boolean; badge
     .settings { color: var(--bm-ink-2); }
     .settings.on { background: var(--bm-accent-tint); color: var(--bm-accent); }
     .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--ui-z-navigation); display: grid; grid-template-columns: repeat(5, 1fr);
-      height: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px)); padding: 0 max(4px, env(safe-area-inset-left, 0px)) env(safe-area-inset-bottom, 0px);
-      background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(16px); border-top: 1px solid var(--bm-line); }
+      height: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px)); padding: 0 max(4px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(4px, env(safe-area-inset-left, 0px));
+      background: var(--bm-surface); border-top: 1px solid var(--bm-line); }
     .tabs a { position: relative; display: grid; justify-items: center; align-content: center; gap: 2px; min-width: 0;
       color: var(--bm-muted); text-decoration: none; font-size: 0.6875rem; font-weight: 600; }
     .tabs a .icon { font-size: 24px; }

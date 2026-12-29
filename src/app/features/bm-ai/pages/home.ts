@@ -16,6 +16,7 @@ interface TaskView { icon: string; tone: string; title: string; detail: string; 
   selector: 'bm-home', standalone: true, changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, DayPipe, MoneyPipe, BmEmpty, BmPilotPanel], styleUrls: ['../ui/bm-base.css'],
   template: `
+    <a class="btn prep-link" routerLink="/main/ai/cierres/preparacion"><span class="icon" aria-hidden="true">inventory_2</span>Preparar por fechas · Reportes y etiquetas</a>
     @if (home.error() && !home.data()) {
       <bm-empty tone="error" icon="cloud_off" heading="No se pudo cargar el resumen" [text]="home.error()" action="Reintentar" (act)="home.load()" />
     } @else if (home.data(); as h) {
