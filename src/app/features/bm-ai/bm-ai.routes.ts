@@ -30,6 +30,7 @@ export const BM_AI_ROUTES: Routes = [{
     { path: 'mercancia', title: 'Mercancía · Base Mayorista AI', loadComponent: () => import('./pages/merchandise').then(m => m.MerchandisePage) },
     { path: 'solicitudes', title: 'Solicitudes · Base Mayorista AI', loadComponent: () => import('./pages/requests').then(m => m.RequestsPage) },
     { path: 'cierres', title: 'Cierres · Base Mayorista AI', loadComponent: () => import('./pages/closures').then(m => m.ClosuresPage) },
+    { path: 'cierres/preparacion', title: 'Preparación · Base Mayorista AI', loadComponent: () => import('./pages/preparation').then(m => m.PreparationPage) },
     { path: 'cierres/:id', title: 'Cierre · Base Mayorista AI', loadComponent: () => import('./pages/closures').then(m => m.ClosuresPage) },
     { path: 'seguimiento', title: 'Avisos · Base Mayorista AI', loadComponent: () => import('./pages/followup').then(m => m.FollowupPage) },
     { path: 'configuracion', title: 'Configuración avanzada · Base Mayorista AI', component: AdvancedPage },

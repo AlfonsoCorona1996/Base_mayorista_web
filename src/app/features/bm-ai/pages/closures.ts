@@ -22,6 +22,7 @@ interface ProductGroup { key: string; title: string | null; photo: string | null
   selector: 'bm-closures', standalone: true, changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, BmPhoto, BmSheet, BmEmpty, BmSkeletonRows, BmManualSheet, DayPipe, MoneyPipe, AgePipe], styleUrls: ['../ui/bm-base.css'],
   template: `
+    <a class="btn prep-link" routerLink="/main/ai/cierres/preparacion"><span class="icon" aria-hidden="true">inventory_2</span>Preparar por fechas · Reportes y etiquetas</a>
     @if (!cycleId()) {
       @if (listError() && !list()) {
         <bm-empty tone="error" icon="cloud_off" heading="No se pudieron cargar los ciclos" [text]="listError()" action="Reintentar" (act)="loadList()" />

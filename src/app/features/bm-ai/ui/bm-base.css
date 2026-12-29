@@ -115,3 +115,12 @@ textarea.input { min-height: 88px; padding: var(--ui-space-12); resize: vertical
   .btn { transition: none; }
   .btn:active:not(:disabled) { transform: none; }
 }
+
+.btn.prep-link {
+  display: flex; text-align: center; margin-bottom: 16px; padding-block: 10px;
+  color: var(--bm-accent); background: var(--bm-accent-tint);
+}
+:where(button, a, input, select, textarea) { scroll-margin-block: 88px; }
+@media (max-width: 767px) {
+  input.input, select.input, textarea.input { font-size: max(16px, 1rem); min-width: 0; }
+}

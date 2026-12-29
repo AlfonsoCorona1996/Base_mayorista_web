@@ -4,6 +4,12 @@ Todos los cambios relevantes del frontend se documentan aquí. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa
 [Versionado Semántico](https://semver.org/lang/es/).
 
+## [2.9.0] - 2026-12-28
+
+### Añadido
+
+- Base Mayorista AI permite preparar solicitudes por fechas, consultar y descargar reportes con fotos por clienta o prenda e imprimir etiquetas de 60 × 40 mm sin cerrar ciclos.
+
 ## [2.8.2] - 2026-12-27
 
 ### Corregido
