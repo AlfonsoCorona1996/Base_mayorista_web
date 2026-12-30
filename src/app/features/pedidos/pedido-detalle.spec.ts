@@ -402,7 +402,7 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
       })], jasmine.any(Array));
     });
 
-    it("muestra el aviso completo sin desbordar el modal en los cinco tamaños requeridos", async () => {
+    it("muestra el aviso completo sin desbordar el modal en los tamaños requeridos", async () => {
       TestBed.inject(AuthzService).canCap = () => true;
       component.initialHydration.set(false);
       component.addItemModalOpen.set(true);
@@ -424,7 +424,7 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
       expect(root.querySelector(".manual-below-cost-authorize")).toBeTruthy();
 
       const css = Array.from(document.styleSheets).flatMap(sheet => Array.from(sheet.cssRules, rule => rule.cssText)).join("\n");
-      for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024], [390, 844], [360, 800]]) {
+      for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024], [440, 956], [390, 844], [360, 800]]) {
         const frame = document.createElement("iframe");
         frame.style.width = `${width}px`;
         frame.style.height = `${height}px`;
@@ -453,6 +453,19 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
           expect(message.clientHeight).withContext(label).toBeGreaterThan(0);
           const actions = doc.querySelector<HTMLElement>(".sheet-add-item-ios .sheet-footer")!;
           expect(message.getBoundingClientRect().bottom).withContext(label).toBeLessThanOrEqual(actions.getBoundingClientRect().top);
+          if (width <= 640) {
+            const backdrop = doc.querySelector<HTMLElement>(".product-editor-backdrop")!;
+            doc.documentElement.style.setProperty("--add-item-vv-height", "420px");
+            doc.documentElement.style.setProperty("--add-item-vv-top", "30px");
+            const field = dialog.querySelector<HTMLInputElement>("input:not([disabled]):not([type=hidden]):not([type=radio])")!;
+            field.focus();
+            expect(actions.getBoundingClientRect().bottom).withContext(label).toBeLessThanOrEqual(451);
+            expect(backdrop.getBoundingClientRect().height).withContext(label).toBeCloseTo(height, 0);
+            field.blur();
+            body.scrollTop = body.scrollHeight;
+            expect(dialog.getBoundingClientRect().height).withContext(label).toBeCloseTo(height, 0);
+            expect(dialog.scrollWidth).withContext(label).toBeLessThanOrEqual(dialog.clientWidth);
+          }
           const save = actions.querySelector<HTMLButtonElement>(".primary")!;
           const authorize = doc.querySelector<HTMLButtonElement>(".manual-below-cost-authorize");
           expect(save.getBoundingClientRect().height).withContext(label).toBeGreaterThanOrEqual(44);
