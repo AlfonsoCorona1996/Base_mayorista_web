@@ -1345,6 +1345,26 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
       expect(component.actionToast()).toContain("3 producto(s) recibido(s)");
     });
 
+    it("distingue liquidación de cierre y evita ofrecer un segundo cobro", () => {
+      const order = prepareBulkOrder(1);
+      order.status = "pagado";
+      order.delivered_at = "2026-12-22T12:00:00Z";
+      order.delivery_status = "delivered";
+      order.customer_payment_status = "collected";
+      order.items[0].price_clienta = 100;
+      order.totals = { ...order.totals, paid_amount: 100 };
+      expect(component.closureNotice()?.label).toContain("conciliar");
+      expect(component.canRegisterPayment(order)).toBeFalse();
+    });
+
+    it("muestra el cierre real en el detalle", () => {
+      const order = prepareBulkOrder(1);
+      order.status = "closed";
+      order.delivered_at = "2026-12-22T12:00:00Z";
+      order.totals = { ...order.totals, paid_amount: 100 };
+      expect(component.closureNotice()?.label).toBe("Pedido cerrado");
+    });
+
     it("procesa varias líneas a la vez y consolida actualizaciones y recargas", async () => {
       const order = prepareBulkOrder(6);
       let activeReceipts = 0;
