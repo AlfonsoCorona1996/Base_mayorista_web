@@ -1323,6 +1323,26 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
       return order;
     }
 
+    for (const status of ["entregado", "entregado_parcial", "pago_pendiente", "pagado_parcial", "pagado", "closed", "cancelado", "devuelto"] as const) {
+      it("bloquea recepción individual y masiva sin línea de proveedor en " + status, async () => {
+        const order = prepareBulkOrder(1);
+        order.status = status;
+        expect(component.visibleProductCardsVm()[0].showSupplierReceive).toBeFalse();
+        expect(component.productBulkActionType(order)).toBeNull();
+        await component.receiveItem(order, order.items[0]);
+        await component.runProductBulkAction();
+        expect(upsertSupplierOperations).not.toHaveBeenCalled();
+        expect(receiveSupplierLine).not.toHaveBeenCalled();
+      });
+    }
+
+    it("descarta el clic de una pestaña anterior a la entrega", async () => {
+      const order = prepareBulkOrder(1);
+      ordersGetById.and.returnValue({ ...order, delivery_status: "delivered" });
+      await component.receiveItem(order, order.items[0]);
+      expect(upsertSupplierOperations).not.toHaveBeenCalled();
+    });
+
     it("muestra progreso mientras prepara y completa la recepción", async () => {
       prepareBulkOrder(3);
       let resolveUpsert!: (value: number) => void;

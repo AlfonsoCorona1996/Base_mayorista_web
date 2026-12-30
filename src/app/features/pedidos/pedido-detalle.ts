@@ -61,7 +61,7 @@ import { CustomerFollowupsService } from "../../core/customer-followups.service"
 import { ShipmentBusinessSummary, ShipmentItem, ShipmentsService } from "../../core/shipments.service";
 import { OperationalExpenseReport, OperationalExpenseReportsService } from "../../core/operational-expense-reports.service";
 import { PerfMetricsService, firebaseErrorCode } from "../../core/perf-metrics.service";
-import { hasDeliveryEvidence } from "../../core/order-closure";
+import { hasDeliveryEvidence, supplierReceiptBlocked } from "../../core/order-closure";
 import { deliveryInventoryOpen, planPackageDelivery } from "../../core/delivery-inventory";
 
 type SecondaryDependency =
@@ -1085,7 +1085,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
         confirmedQty: this.confirmedQty(item),
         draftConfirmedQty: this.getCardDraftConfirmedQty(item),
         quickConfirming: !!quickMap[item.item_id],
-        showSupplierReceive: this.supplierOpsReady() && !isConfirmPhase && isConfirmed && this.isSupplierManagedItem(item) && !this.isSupplierItemReceived(currentOrder, item),
+        showSupplierReceive: !supplierReceiptBlocked(currentOrder) && this.supplierOpsReady() && !isConfirmPhase && isConfirmed && this.isSupplierManagedItem(item) && !this.isSupplierItemReceived(currentOrder, item),
         itemActionLoading: !!loadingMap[item.item_id],
         returnedQty: returnedItemQty(item),
         netQty: netItemQty(item),
@@ -2995,7 +2995,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
 
   pendingSupplierReceptionItems(order: Order): OrderItem[] {
     // Sin las líneas de proveedor cargadas no se sabe qué falta recibir.
-    if (!this.supplierOpsReady()) return [];
+    if (supplierReceiptBlocked(order) || !this.supplierOpsReady()) return [];
     return (order.items || []).filter(
       (item) =>
         this.isConfirmedConfirmation(item)
@@ -3005,7 +3005,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
   }
 
   productBulkActionType(order: Order | null): "mark_available" | "mark_received" | null {
-    if (!order || this.isOrderClosed(order)) return null;
+    if (!order || supplierReceiptBlocked(order)) return null;
     if (this.productBulkActionSaving()) return "mark_received";
     if (this.isConfirmItemsPhase(order)) return "mark_available";
     if (order.status === "empaque") return null;
@@ -3088,7 +3088,8 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
 
       if (successful.length > 0) {
         const successfulIds = new Set(successful.map((result) => result.item.item_id));
-        const liveOrder = this.orders.getById(order.order_id) || order;
+        const liveOrder = this.orders.getById(order.order_id);
+        if (!liveOrder || supplierReceiptBlocked(liveOrder)) throw new Error("El pedido cambió durante la recepción. Revisa su estado.");
         const nextItems = (liveOrder.items || []).map((item) => successfulIds.has(item.item_id)
           ? { ...item, state: "recibido_qa" as const }
           : item);
@@ -3694,7 +3695,14 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
   }
 
   async receiveItem(order: Order, item: OrderItem, options: { silentToast?: boolean } = {}) {
-    if (this.isItemActionLoading(item)) return;
+    const live = this.orders.getById(order.order_id);
+    if (!live || supplierReceiptBlocked(order) || supplierReceiptBlocked(live)) return;
+    const current = live.items.find(row => row.item_id === item.item_id);
+    if (!current || this.isItemActionLoading(current)) return;
+    if (this.isSupplierManagedItem(current) && (!this.supplierOpsReady() || !this.isConfirmedConfirmation(current)
+      || this.isSupplierItemReceived(live, current))) return;
+    order = live;
+    item = current;
     this.setItemActionLoading(item, true);
     try {
       if (this.isSupplierManagedItem(item)) {
@@ -3825,6 +3833,8 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     try {
       await this.supplierOperations.upsertFromConfirmedOrder(order, this.customerName(order));
       await this.supplierOperations.updateStatus(opId, "recibido");
+      const latest = this.orders.getById(order.order_id);
+      if (!latest || supplierReceiptBlocked(latest)) return;
       await this.orders.updateItemState(order.order_id, item.item_id, "recibido_qa");
       await this.orders.syncDerivedStatus(order.order_id);
       await this.orders.logEvent(order.order_id, "ITEM_RECEIVED_QA", `Recibido desde proveedor: ${item.title}`, {
