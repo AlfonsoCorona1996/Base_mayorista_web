@@ -35,6 +35,21 @@ describe('Preparación de solicitudes', () => {
     expect(groups.length).toBe(5);
     expect(groups.some(g=>g.label)).toBeFalse();
   });
+  it('solo da etiqueta a una ficha verificada con nombre oficial', () => {
+    const label = (change: object) => {
+      const [g] = group(prepare([{...sample[0],client:'la güera',...change} as Line],start,end).rows,'client');
+      return g.label ? g.title : null;
+    };
+    for (const clientResolution of ['directory','human_review','memory']) expect(label({clientResolution})).toBe('María 0');
+    for (const clientResolution of [null,undefined,'model_proposed','ambiguous','unresolved','valor_nuevo'])
+      expect(label({clientResolution})).withContext(String(clientResolution)).toBeNull();
+    for (const clientOfficial of [null,undefined,'','  ']) expect(label({clientOfficial})).toBeNull();
+    expect(label({clientId:null})).toBeNull();
+  });
+  it('conserva en el reporte la solicitud sin nombre oficial', () => {
+    const rows = prepare([sample[0],{...sample[0],id:'sin',client:'la güera',clientOfficial:null}],start,end).rows;
+    expect(group(rows,'client').map(g => [g.title,g.label])).toEqual([['la güera',false],['María 0',true]]);
+  });
   it('lee hasta el final y rechaza páginas duplicadas, incompletas o modificadas', async () => {
     const page = (offset:number) => ({items:sample.slice(offset,offset+3),next:offset ? null : 3,total:5,version:'1'} as LinePage);
     expect(await readLines(async offset=>page(offset))).toEqual(sample);

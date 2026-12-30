@@ -4,6 +4,12 @@ Todos los cambios relevantes del frontend se documentan aquí. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa
 [Versionado Semántico](https://semver.org/lang/es/).
 
+## [2.9.2] - 2026-12-30
+
+### Corregido
+
+- Preparación solo genera etiquetas de clientas con ficha verificada y nombre oficial. Las demás solicitudes siguen en el reporte, marcadas para revisar.
+
 ## [2.9.1] - 2026-12-29
 
 ### Añadido

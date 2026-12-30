@@ -28,6 +28,9 @@ export async function readLines(read: (offset: number) => Promise<LinePage>) {
   }
 }
 
+/** Resolutions backed by an official record. Anything else, including unknown or future values, needs a person. */
+const VERIFIED: readonly (string | null | undefined)[] = ['directory', 'human_review', 'memory'];
+
 export type Mode = 'client' | 'product';
 export function prepare(lines: Line[], start: string, end: string) {
   let undated = 0, closed = 0;
@@ -36,13 +39,14 @@ export function prepare(lines: Line[], start: string, end: string) {
     const date = day(l.createdAt);
     if (date < start || date > end) return [];
     if (l.state === 'closed') { closed++; return []; }
-    const name = l.clientOfficial?.trim() || l.client?.trim();
-    const identified = !!(name && l.clientId && l.clientResolution !== 'model_proposed' && l.clientResolution !== 'ambiguous' && l.clientResolution !== 'unresolved');
+    // Labels carry only the official name: the text written in the chat never identifies a client.
+    const official = l.clientOfficial?.trim();
+    const identified = !!(official && l.clientId && VERIFIED.includes(l.clientResolution));
     const photo = l.photo?.sha || l.requestPhotos[0] || null;
     return [{
       id: l.id, date, identified, photo,
       clientKey: identified ? 'c:' + l.clientId : 'r:' + l.id,
-      client: name || 'Sin clienta', ref: (identified ? l.clientId! : l.id).slice(-6),
+      client: official || l.client?.trim() || 'Sin clienta', ref: (identified ? l.clientId! : l.id).slice(-6),
       productKey: l.product?.id ? 'p:' + l.product.id : 'r:' + l.id,
       product: l.product?.title || 'Prenda por identificar',
       supplier: l.supplier?.name || 'Sin proveedor identificado',
