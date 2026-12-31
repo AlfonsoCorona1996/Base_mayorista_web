@@ -572,8 +572,9 @@ export default class PedidosPage implements OnInit, AfterViewInit, OnDestroy {
       let vb: string | number = "";
       switch (col) {
         case "updated_at":
-          va = a.updated_at || "";
-          vb = b.updated_at || "";
+          va = this.lastItemAddedAt(a) ?? "";
+          vb = this.lastItemAddedAt(b) ?? "";
+          if (!va || !vb) return Number(!va) - Number(!vb);
           break;
         case "created_at":
           va = a.created_at || "";
@@ -2702,9 +2703,28 @@ export default class PedidosPage implements OnInit, AfterViewInit, OnDestroy {
     return text.compact.includes(compactTerm);
   }
 
+  private readonly lastItemCache = new WeakMap<Order, string | null>();
+
+  // El alta de un renglón genera item-${Date.now()} en PedidoDetalle y OrdersService.
+  // El identificador se conserva al editar, cobrar o imprimir. Nunca inferir el alta
+  // desde updated_at o created_at del pedido, que puede haber empezado vacío.
+  lastItemAddedAt(order: Order): string | null {
+    if (this.lastItemCache.has(order)) return this.lastItemCache.get(order) ?? null;
+    let latest = 0;
+    for (const item of order.items ?? []) {
+      const id = /^item-(\d{13})$/.exec(item?.item_id ?? "");
+      const late = Date.parse(item?.late_addition_added_at ?? "");
+      const stamp = Number.isFinite(late) ? late : Number(id?.[1] ?? 0);
+      if (stamp > latest) latest = stamp;
+    }
+    const value = latest ? new Date(latest).toISOString() : null;
+    this.lastItemCache.set(order, value);
+    return value;
+  }
+
   private updatedDateKey(order: Order): string | null {
     if (this.updatedDateKeyCache.has(order)) return this.updatedDateKeyCache.get(order) ?? null;
-    const key = this.toLocalDateInputValueFromString(order.updated_at);
+    const key = this.toLocalDateInputValueFromString(this.lastItemAddedAt(order));
     this.updatedDateKeyCache.set(order, key);
     return key;
   }

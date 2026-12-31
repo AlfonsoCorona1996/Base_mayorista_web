@@ -325,34 +325,47 @@ describe("PedidosPage - cachés por pedido de la plantilla (R3)", () => {
     expect(names).toEqual([...names].sort().reverse());
   });
 
-  it("el filtro de fechas de la tabla usa la fecha local de actualización", async () => {
-    await showTable(Array.from({ length: 12 }, (_, index) => makeOrder(index)));
+  function added(index: number, date: Date) {
+    return { ...makeOrder(index).items[0], item_id: 'item-' + date.getTime() };
+  }
+
+  it("no incluye notas o bitácoras reimpresas ni artículos de fecha desconocida", async () => {
+    const old = added(1, new Date(2026, 9, 8, 10));
+    const recent = added(2, new Date(2026, 9, 13, 18));
+    await showTable([
+      makeOrder(1, { items: [old] }),
+      makeOrder(2, { items: [recent, old] }),
+      makeOrder(3),
+      makeOrder(4, { items: [] }),
+    ]);
+    const ids = () => component.tableRows().map(o => o.order_id);
+    expect(ids().slice(0, 2)).toEqual(["P-002", "P-001"]);
+    component.tableSortDir.set("asc");
+    expect(ids().slice(0, 2)).toEqual(["P-001", "P-002"]);
     component.tableDateFrom.set("2026-10-12");
     component.tableDateTo.set("2026-10-13");
-    await render();
-    const expected = component.list().filter((order) => {
-      const date = new Date(order.updated_at);
-      const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-      return key >= "2026-10-12" && key <= "2026-10-13";
-    });
-    expect(component.tableRows().length).toBe(expected.length);
-    expect(component.tableRows().length).toBeGreaterThan(0);
+    const stamp = new Date(2026, 9, 12, 10).toISOString();
+    replaceOrder("P-001", { updated_at: stamp, last_event_at: stamp, sales_note_last_generated_at: stamp });
+    expect(ids()).toEqual(["P-002"]);
+    replaceOrder("P-001", { items: [{ ...old, quantity: 3 }] });
+    expect(ids()).toEqual(["P-002"]);
+    replaceOrder("P-001", { items: [old, added(5, new Date(stamp))] });
+    expect(ids()).toEqual(["P-001", "P-002"]);
   });
 
-  it("Hoy incluye todo el día local y actualiza la caché cuando cambia el pedido", async () => {
-    const today = new Date();
-    const at = (day: number, hours: number, minutes = 0, seconds = 0, ms = 0) =>
-      new Date(today.getFullYear(), today.getMonth(), today.getDate() + day, hours, minutes, seconds, ms).toISOString();
+  it("Hoy usa los límites locales del alta y reconoce altas tardías", async () => {
+    const now = new Date();
+    const at = (offset: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, offset);
+    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
     await showTable([
-      makeOrder(1, { created_at: at(-10, 12), updated_at: at(0, 0) }),
-      makeOrder(2, { created_at: at(-10, 12), updated_at: at(0, 23, 59, 59, 999) }),
-      makeOrder(3, { created_at: at(0, 12), updated_at: at(-1, 23, 59, 59, 999) }),
-      makeOrder(4, { updated_at: at(1, 0) }),
+      makeOrder(1, { items: [added(1, at(0))] }),
+      makeOrder(2, { items: [added(2, new Date(tomorrow.getTime() - 1))] }),
+      makeOrder(3, { items: [added(3, at(-1))] }),
+      makeOrder(4, { items: [added(4, tomorrow)] }),
+      makeOrder(5, { items: [{ ...makeOrder(5).items[0], late_addition_added_at: now.toISOString() }] }),
     ]);
     component.applyTableRangePreset("today");
-    expect(component.tableRows().map((o) => o.order_id).sort()).toEqual(["P-001", "P-002"]);
-    replaceOrder("P-003", { updated_at: at(0, 12) });
-    expect(component.tableRows().map((o) => o.order_id).sort()).toEqual(["P-001", "P-002", "P-003"]);
+    expect(component.tableRows().map(o => o.order_id).sort()).toEqual(["P-001", "P-002", "P-005"]);
   });
 
   it("muestra el creador del pedido sin consultas adicionales ni inferir género", async () => {

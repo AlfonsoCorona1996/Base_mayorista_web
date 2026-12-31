@@ -4,7 +4,11 @@ Todos los cambios relevantes del frontend se documentan aquí. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa
 [Versionado Semántico](https://semver.org/lang/es/).
 
-## [2.10.0] - Candidata
+## [2.10.1] - 2026-12-31
+
+- La tabla de pedidos muestra, ordena y filtra por la última alta entre los artículos presentes. Generar notas y bitácoras ya no cambia el corte. Las filas sin fecha identificable se excluyen de los rangos.
+
+## [2.10.0] - 2026-12-31
 
 - Detalle del pedido con bitácora por día, filtros, revisión de incidencias y estado de cierre.
 - Protección de entregas y reservas ante recepciones tardías. Ajustes al editor móvil y a la carga del catálogo.
