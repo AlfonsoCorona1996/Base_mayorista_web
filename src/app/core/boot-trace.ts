@@ -1,6 +1,6 @@
 // El registro arranca en index.html. No hay registro en páginas públicas o pruebas sin shell.
 type BootStep = "main" | "angular" | "guard" | "session" | "session_ok" | "session_error"
-  | "allowed" | "redirect" | "navigation" | "dashboard" | "orders" | "customers" | "routes" | "insights" | "update_reload"
+  | "allowed" | "redirect" | "navigation" | "dashboard" | "orders" | "customers" | "routes"
   | "bootstrap_error" | "navigation_error" | "data_error" | "ready";
 
 declare global {

@@ -1,3 +1,5 @@
+import { BusinessScopeService } from "./business-scope.service";
+import { LatestLoadGate, LoadTicket } from "./latest-load-gate";
 import { Injectable, inject, signal } from "@angular/core";
 import { FIRESTORE } from "./firebase.providers";
 import { collection, doc, getDocs, orderBy, query, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
@@ -30,19 +32,27 @@ export class RoutesService {
   private colRef = collection(FIRESTORE, "routes");
   routes = signal<RoutePlan[]>([]);
   private perf = inject(PerfMetricsService);
-  private inflight: Promise<void> | null = null;
+  private readonly scope = inject(BusinessScopeService);
+  private readonly gate = new LatestLoadGate();
+  private session = "";
+  private confirmedAt = 0;
 
-  /** Lee las rutas. Si ya hay una lectura en curso, la comparte en vez de repetirla. */
-  loadFromFirestore(): Promise<void> {
-    if (!this.inflight) {
-      this.inflight = this.fetchRoutes().finally(() => {
-        this.inflight = null;
-      });
+  loadFromFirestore(options: { reuseRecent?: boolean; force?: boolean } = {}): Promise<void> {
+    const key = this.scope.readSession?.() ?? this.scope.availableBusinessIds().join("|");
+    if (key !== this.session) {
+      this.session = key;
+      this.confirmedAt = 0;
+      this.routes.set([]);
     }
-    return this.inflight;
+    const age = Date.now() - this.confirmedAt;
+    if (key && options.reuseRecent && !options.force && this.confirmedAt && age >= 0 && age < 15_000) {
+      return this.gate.latest() ?? Promise.resolve();
+    }
+    return this.gate.run(key, !!options.force, ticket => this.fetchRoutes(ticket));
   }
 
-  private async fetchRoutes(): Promise<void> {
+  private async fetchRoutes(ticket: LoadTicket): Promise<void> {
+    this.confirmedAt = 0;
     const q = query(this.colRef, orderBy("name", "asc"));
     const startedAt = this.perf.now();
     let snap;
@@ -56,6 +66,8 @@ export class RoutesService {
       result: "success", source: snap.metadata.fromCache ? "cache" : "server", docs: snap.docs.length,
     });
 
+    if (!ticket.claimPublish()) return this.gate.latest() ?? undefined;
+    this.confirmedAt = snap.metadata.fromCache ? 0 : Date.now();
     const rows = snap.docs.map((entry) => {
       const data = entry.data() as Partial<RoutePlan>;
       return this.normalizeRoute(data, entry.id);
@@ -93,7 +105,7 @@ export class RoutesService {
 
     await setDoc(doc(this.colRef, routeId), payload, { merge: true });
     // Tras escribir siempre se lee de nuevo: una lectura previa en curso no incluiría el cambio.
-    await this.fetchRoutes();
+    await this.loadFromFirestore({ force: true });
   }
 
   async setActive(routeId: string, active: boolean): Promise<void> {
@@ -101,7 +113,7 @@ export class RoutesService {
       active,
       updated_at: serverTimestamp(),
     });
-    await this.fetchRoutes();
+    await this.loadFromFirestore({ force: true });
   }
 
   private normalizeRoute(data: Partial<RoutePlan>, fallbackId: string): RoutePlan {

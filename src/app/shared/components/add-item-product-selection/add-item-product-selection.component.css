@@ -36,8 +36,10 @@
   text-transform: uppercase;
 }
 
-.selection__eyebrow .material-symbols-rounded {
-  font-size: 1rem;
+.selection__icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
 }
 
 .selection__card {
@@ -284,7 +286,7 @@
   color: #0f172a;
   color-scheme: light;
   font: inherit;
-  font-size: 0.9375rem;
+  font-size: max(16px, 1rem);
   -webkit-text-fill-color: #0f172a;
 }
 

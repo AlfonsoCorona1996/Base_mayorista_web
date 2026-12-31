@@ -1,4 +1,5 @@
 import {
+  canDeriveSupplierStage,
   canCloseBySettlement,
   hasDeliveryEvidence,
   isAtOrAfterDelivery,
@@ -70,6 +71,16 @@ describe("order-closure — entrega, cobro y cierre separados (RC-01/RC-02)", ()
 });
 
 describe("computeOrderStatus — quitar o editar artículos no avanza la etapa (A1)", () => {
+  it("conserva la entrega parcial aunque se reciban todas las líneas", () => {
+    expect(computeOrderStatus({ status: "entregado_parcial" }, [item()], [{ status: "recibido" }])).toBe("entregado_parcial");
+  });
+
+  it("respeta la evidencia de entrega o cierre incluso con etapa desactualizada", () => {
+    for (const evidence of [{ delivery_status: "delivered" }, { closed_at: "2026-12-01" }, { delivered_at: "2026-12-01" }]) {
+      expect(canDeriveSupplierStage({ status: "en_transito", ...evidence }, true)).toBeFalse();
+    }
+  });
+
   it("un borrador con todo resuelto y sin operaciones sigue en borrador", () => {
     expect(computeOrderStatus({ status: "borrador" }, [item()], [])).toBe("borrador");
     expect(computeOrderStatus({ status: "borrador" }, [item(), item({ item_id: "i2", confirmation_state: "out_of_stock" })], [])).toBe("borrador");

@@ -1,4 +1,6 @@
-import { Injectable, computed, signal } from "@angular/core";
+import { BusinessScopeService } from "./business-scope.service";
+import { ViewListener } from "./view-listener";
+import { DestroyRef, Injectable, computed, inject, signal } from "@angular/core";
 import {
   collection,
   doc,
@@ -8,7 +10,6 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
-  Unsubscribe,
 } from "firebase/firestore";
 import { ulid } from "ulid";
 import { FIREBASE_AUTH, FIRESTORE } from "./firebase.providers";
@@ -75,29 +76,35 @@ export type CreateShipmentInput = {
 export class ShipmentsService {
   private rowsState = signal<Shipment[]>([]);
   private loadingState = signal(true);
-  private unsub: Unsubscribe | null = null;
+  private businessScope = inject(BusinessScopeService);
+  private listener = new ViewListener(() => this.rowsState.set([]));
 
   readonly rows = this.rowsState.asReadonly();
   readonly loading = this.loadingState.asReadonly();
   readonly activeShipments = computed(() => this.rowsState().filter((row) => row.status !== "closed"));
 
-  watch(): void {
-    if (this.unsub) return;
-    this.loadingState.set(true);
-    const q = query(collection(FIRESTORE, "shipments"), orderBy("created_at", "desc"));
-    this.unsub = onSnapshot(
-      q,
-      (snap) => {
-        this.rowsState.set(snap.docs.map((entry) => this.normalize(entry.id, entry.data())));
-        this.loadingState.set(false);
-      },
-      () => this.loadingState.set(false),
-    );
+  watch(owner: DestroyRef): void {
+    this.listener.watch(owner, this.businessScope.readSession(), (current, failed) => {
+      this.loadingState.set(true);
+      const q = query(collection(FIRESTORE, "shipments"), orderBy("created_at", "desc"));
+      return onSnapshot(
+        q,
+        (snap) => {
+          if (!current()) return;
+          this.rowsState.set(snap.docs.map((entry) => this.normalize(entry.id, entry.data())));
+          this.loadingState.set(false);
+        },
+        () => {
+          if (!current()) return;
+          failed();
+          this.loadingState.set(false);
+        },
+      );
+    });
   }
 
   stop(): void {
-    this.unsub?.();
-    this.unsub = null;
+    this.listener.stop();
   }
 
   getById(shipmentId: string): Shipment | null {

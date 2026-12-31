@@ -112,6 +112,7 @@ interface StoredCustomer {
 }
 
 export interface LoadOptions {
+  reuseRecent?: boolean;
   /** Inicia una lectura nueva aunque haya otra en curso (la usa la carga completa). */
   force?: boolean;
 }
@@ -156,6 +157,7 @@ export class CustomersService {
   readonly creditError = signal<string | null>(null);
   readonly creditLoaded = signal(false);
 
+  private customersConfirmedAt = 0;
   private customersGate = new LatestLoadGate();
   private creditGate = new LatestLoadGate();
   private customersKey: string | null = null;
@@ -184,7 +186,11 @@ export class CustomersService {
    */
   loadCustomers(options: LoadOptions = {}): Promise<void> {
     const businessIds = this.businessScope.availableBusinessIds();
-    const key = businessIds.join("|");
+    const key = this.businessScope.readSession?.() ?? businessIds.join("|");
+    const age = Date.now() - this.customersConfirmedAt;
+    if (options.reuseRecent && !options.force && key && key === this.customersKey
+        && this.customersStatus() === "ready" && this.customersSource() === "server"
+        && age >= 0 && age < 15_000) return this.customersGate.latest() ?? Promise.resolve();
     return this.customersGate.run(key, options.force === true, (ticket) =>
       this.fetchAndPublishCustomers(businessIds, key, ticket),
     );
@@ -193,7 +199,7 @@ export class CustomersService {
   /** Solo el historial de movimientos de saldo a favor. Comparte la lectura en curso. */
   loadCreditMovements(options: LoadOptions = {}): Promise<void> {
     const businessIds = this.businessScope.availableBusinessIds();
-    const key = businessIds.join("|");
+    const key = this.businessScope.readSession?.() ?? businessIds.join("|");
     return this.creditGate.run(key, options.force === true, (ticket) =>
       this.fetchAndPublishCredit(businessIds, key, ticket),
     );
@@ -233,6 +239,7 @@ export class CustomersService {
       })
       .sort((a, b) => a.customer.first_name.localeCompare(b.customer.first_name, "es"));
 
+    this.customersConfirmedAt = result.fromCache ? 0 : Date.now();
     this.customerRows.set(rows);
     this.customersKey = key;
     this.customersLoaded.set(true);

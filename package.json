@@ -1,6 +1,6 @@
 {
   "name": "admin-web",
-  "version": "2.9.1",
+  "version": "2.10.0",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
@@ -8,6 +8,7 @@
     "build": "node scripts/build.mjs",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
+    "test:release": "npm run version:check && node --test scripts/boot-cache.test.mjs scripts/boot-trace.test.mjs scripts/dashboard-index.test.mjs scripts/order-detail-release.test.mjs scripts/year-end-reset-plan.test.mjs scripts/year-end-reset-v2.test.mjs scripts/verify-historical-basis-2026.mjs && ng test --watch=false --browsers=ChromeHeadless && npm run build",
     "storybook": "ng run admin-web:storybook",
     "build-storybook": "ng run admin-web:build-storybook",
     "version:check": "node scripts/check-release-version.mjs",
@@ -35,7 +36,8 @@
     "firebase:migrate-inventory-qty:dry": "tsx scripts/migrate-inventory-qty-canonical.ts",
     "firebase:migrate-inventory-qty:apply": "tsx scripts/migrate-inventory-qty-canonical.ts --apply",
     "firebase:migrate-order-fields:dry": "tsx scripts/migrate-order-custody-packages.ts",
-    "firebase:migrate-order-fields:apply": "tsx scripts/migrate-order-custody-packages.ts --apply"
+    "firebase:migrate-order-fields:apply": "tsx scripts/migrate-order-custody-packages.ts --apply",
+    "prebuild": "npm run version:check && node --test scripts/order-detail-release.test.mjs scripts/dashboard-index.test.mjs"
   },
   "prettier": {
     "printWidth": 100,

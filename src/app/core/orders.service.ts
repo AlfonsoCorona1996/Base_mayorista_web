@@ -1,4 +1,4 @@
-import { Injectable, InjectionToken, computed, inject, signal } from "@angular/core";
+import { DestroyRef, effect, Injectable, InjectionToken, computed, inject, signal } from "@angular/core";
 import { FIRESTORE } from "./firebase.providers";
 import {
   arrayUnion,
@@ -21,8 +21,7 @@ import {
   updateDoc,
   where,
 } from "firebase/firestore";
-import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
-import { FIREBASE_AUTH, STORAGE } from "./firebase.providers";
+import { FIREBASE_AUTH } from "./firebase.providers";
 import { SupplierOperationsService } from "./supplier-operations.service";
 import { ulid } from "ulid";
 import { BusinessScopeService } from "./business-scope.service";
@@ -45,7 +44,7 @@ import { businessDateKey, financePeriodDocumentId, ledgerEntryPayload, monthIdFr
 import { LONG_TASK_MS, OrdersSnapshotInference, PerfMetricsService, firebaseErrorCode, roundMs } from "./perf-metrics.service";
 import { OrdersSnapshotEvent, OrdersSnapshotIndex } from "./orders-snapshot-index";
 import { normalizeOrderCreator, OrderCreator } from "./order-creator";
-import { canCloseBySettlement, statusAfterCollection, statusAfterDelivery } from "./order-closure";
+import { canDeriveSupplierStage, canCloseBySettlement, statusAfterCollection, statusAfterDelivery } from "./order-closure";
 import {
   DeliveryInventorySyncState,
   deliverableQty,
@@ -108,15 +107,19 @@ export interface OrdersSnapshotSource {
     businessIds: BusinessId[],
     next: (event: OrdersSnapshotEvent) => void,
     error: (error: unknown) => void,
+    excludeClosed?: boolean,
+    maxDocuments?: number,
   ): Unsubscribe;
 }
 
 export const ORDERS_SNAPSHOT_SOURCE = new InjectionToken<OrdersSnapshotSource>("ORDERS_SNAPSHOT_SOURCE", {
   providedIn: "root",
   factory: () => ({
-    listen: (businessIds, next, error) =>
+    listen: (businessIds, next, error, excludeClosed = false, maxDocuments) =>
       onSnapshot(
-        query(collection(FIRESTORE, "orders"), where("business_id", "in", businessIds)),
+        query(collection(FIRESTORE, "orders"), where("business_id", "in", businessIds),
+          ...(excludeClosed ? [where("status", "!=", "closed")] : []),
+          ...(maxDocuments ? [limit(maxDocuments)] : [])),
         // Sin metadata Firestore no avisa cuando un snapshot de caché queda
         // confirmado por el servidor sin cambios de datos.
         { includeMetadataChanges: true },
@@ -501,27 +504,8 @@ export function computeOrderStatus(
   supplierOps: Array<{ status: SupplierOpStatusLite }>,
   options: ComputeOrderStatusOptions = {},
 ): OrderStatus {
-  const terminalStatuses: OrderStatus[] = [
-    "recibido_qa",
-    
-    "empaque",
-    "ready_for_route",
-    "assigned_to_run",
-    
-    "en_ruta",
-    "entregado",
-    
-    
-    "pago_pendiente",
-    "pagado_parcial",
-    "pagado",
-    "closed",
-    "cancelado",
-    "devuelto",
-  ];
+  if (!canDeriveSupplierStage(order, options.allowFromDraft)) return order.status;
   const allItemsResolved = items.length > 0 && items.every((item) => !!item.confirmation_state && item.confirmation_state !== "pending");
-  if (terminalStatuses.includes(order.status)) return order.status;
-  if (order.status === "borrador" && !options.allowFromDraft) return "borrador";
   if (items.length === 0) return "borrador";
   if (supplierOps.length === 0) return allItemsResolved ? "recibido_qa" : order.status;
   if (supplierOps.every((op) => op.status === "recibido")) return "recibido_qa";
@@ -555,6 +539,38 @@ export class OrdersService {
   private unsubscribeOrders?: Unsubscribe;
   private firstSnapshotPromise: Promise<void> | null = null;
   private listenerSequence = 0;
+  private loadRequests = 0;
+  private pendingWrites = false;
+  private listeningKey: string | null = null;
+  private releaseFirst?: () => void;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.stopListening());
+    effect(() => {
+      const key = this.readKey();
+      if (this.listeningKey !== null && key !== this.listeningKey) this.stopListening();
+    });
+  }
+
+  private readKey(): string {
+    return this.businessScope.readSession?.() ?? this.businessScope.availableBusinessIds().join("|");
+  }
+
+  hasCurrentListener(): boolean {
+    return !!this.unsubscribeOrders && this.listeningKey === this.readKey();
+  }
+
+  /** Una nueva petición de historial, incluso sobre la misma escucha, invalida el relevo. */
+  captureHistoryRelease(): () => boolean {
+    const requests = this.loadRequests;
+    const generation = this.listenerSequence;
+    return () => {
+      if (requests !== this.loadRequests || generation !== this.listenerSequence ||
+          !this.hasCurrentListener() || this.syncState() !== "server" || this.pendingWrites) return false;
+      this.stopListening();
+      return true;
+    };
+  }
 
   list = computed(() => {
     const active = this.businessScope.activeBusinessIds();
@@ -576,7 +592,10 @@ export class OrdersService {
    * usan en Promise.all). El fallo queda en `loadError` y `syncState === "error"`.
    */
   async loadFromFirestore(): Promise<void> {
-    if (this.unsubscribeOrders) return this.firstSnapshotPromise ?? undefined;
+    this.loadRequests++;
+    if (this.hasCurrentListener()) return this.firstSnapshotPromise ?? undefined;
+    if (this.listeningKey !== null && this.listeningKey !== this.readKey()) this.stopListening();
+    this.listeningKey = this.readKey();
 
     const listenerId = ++this.listenerSequence;
     const isCurrent = () => listenerId === this.listenerSequence;
@@ -598,6 +617,7 @@ export class OrdersService {
     const firstSnapshot = new Promise<void>((resolve) => {
       let hasSnapshot = false;
       let hasServerSnapshot = false;
+      this.releaseFirst = resolve;
       let failed = false;
 
       const unsubscribe = this.snapshotSource.listen(
@@ -605,6 +625,7 @@ export class OrdersService {
         (event) => {
           // Un callback de un listener ya reemplazado no debe pisar datos nuevos.
           if (!isCurrent()) return;
+          this.pendingWrites = event.hasPendingWrites;
           // Si solo cambió la metadata (caché -> servidor) no se re-normalizan los pedidos.
           if (!hasSnapshot || event.changes.length > 0) {
             this.applySnapshot(event, !hasSnapshot, index, pendingIds, loadId, originNavigationId);
@@ -617,6 +638,7 @@ export class OrdersService {
           this.loading.set(false);
           if (!hasSnapshot) {
             hasSnapshot = true;
+            this.releaseFirst = undefined;
             this.perf.record("orders_first_snapshot_ms", startedAt, {
               result: "success", load_id: loadId, source, docs: event.size,
             });
@@ -638,6 +660,7 @@ export class OrdersService {
           this.unsubscribeOrders?.();
           this.unsubscribeOrders = undefined;
           this.firstSnapshotPromise = null;
+          this.releaseFirst = undefined;
           console.error("[OrdersService] onSnapshot error:", error);
           this.loading.set(false);
           this.syncState.set("error");
@@ -710,12 +733,19 @@ export class OrdersService {
     });
   }
 
-  /** Detiene el listener activo (usar al destruir contextos de prueba). */
+  /** Descarta también los datos del ámbito anterior y libera a los consumidores en espera. */
   stopListening(): void {
     this.listenerSequence += 1;
     this.unsubscribeOrders?.();
     this.unsubscribeOrders = undefined;
     this.firstSnapshotPromise = null;
+    this.releaseFirst?.();
+    this.releaseFirst = undefined;
+    this.listeningKey = null;
+    this.rows.set([]);
+    this.syncState.set("idle");
+    this.loading.set(false);
+    this.loadError.set(null);
   }
 
   async createDraft(
@@ -967,6 +997,25 @@ export class OrdersService {
 
   async updateStatus(orderId: string, status: OrderStatus, note?: string) {
     const now = new Date().toISOString();
+    if (["supplier_processing", "en_transito", "recibido_qa", "borrador"].includes(status)) {
+      // Una selección desactualizada no puede restaurar una etapa anterior ni
+      // sustituir las notas y la bitácora del servidor con copias de la pestaña.
+      const ref = doc(this.colRef, orderId);
+      const event = { id: "t-" + ulid(), label: "Estado: " + status, created_at: now };
+      await runTransaction(FIRESTORE, async tx => {
+        const snapshot = await tx.get(ref);
+        if (!snapshot.exists()) throw new Error("Pedido no encontrado.");
+        const fresh = snapshot.data();
+        if (!canDeriveSupplierStage(fresh, true)) {
+          throw new Error("El pedido ya avanzó de etapa. Actualiza la lista antes de continuar.");
+        }
+        tx.update(ref, {
+          status, updated_at: serverTimestamp(), timeline: arrayUnion(event),
+          ...(note !== undefined ? { notes: note } : {}),
+        });
+      });
+      return;
+    }
     const marksDelivered = status === "entregado" || status === "closed";
     // FIX 03B-1.1: la entrega deja el ajuste de inventario pendiente en la misma escritura.
     const pendingSync = marksDelivered ? pendingDeliveryInventorySync("close", now, this.getById(orderId)?.inventory_sync) : null;
@@ -1606,6 +1655,28 @@ export class OrdersService {
     });
   }
 
+  /** Completar una conciliación previa sin aprobar cobros nuevos desde una vista antigua. */
+  async closeReconciledOrder(orderId: string): Promise<void> {
+    const ref = doc(this.colRef, orderId);
+    const note = "Cierre de pedido ya conciliado tras confirmar entrega e inventario.";
+    const applied = await runTransaction(FIRESTORE, async tx => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) throw new Error("Pedido no encontrado.");
+      const raw = snap.data();
+      if (raw["status"] === "closed") return null;
+      const live = this.normalize(snap.id, raw);
+      // La normalización puede inferir conciliación para registros antiguos.
+      // Solo aceptar una conciliación explícita en el documento actual.
+      if (raw["settlement_status"] !== "reconciled" || raw["customer_payment_status"] !== "collected"
+          || !["pagado", "entregado"].includes(live.status)
+          || !canCloseBySettlement(live, live.customer_payment_status)) {
+        throw new Error("Revisa la entrega, el inventario, el saldo y la conciliación antes de cerrar.");
+      }
+      return this.stageSettlement(tx, ref, live, "reconciled", note);
+    });
+    if (applied) await this.afterSettlementCommitted(applied, note);
+  }
+
   /**
    * Cambia la conciliación del pedido. El cambio y su evento obligatorio (`order_settlement_events`)
    * se confirman en UNA transacción sobre el pedido vivo (FIX 00): antes eran dos escrituras y,
@@ -2114,6 +2185,7 @@ export class OrdersService {
 
   async uploadIncidentEvidence(orderId: string, incidentId: string, file: File, actor = "admin"): Promise<string> {
     const path = `incidents/${orderId}/${incidentId}/photo-${Date.now()}.jpg`;
+    const { STORAGE, ref, uploadBytes, getDownloadURL } = await import("./firebase-storage");
     const storageRef = ref(STORAGE, path);
     await uploadBytes(storageRef, file);
     const url = await getDownloadURL(storageRef);
@@ -2140,6 +2212,7 @@ export class OrdersService {
 
   async uploadOrderItemImage(orderId: string, itemId: string, file: File, actor = "admin"): Promise<string> {
     const path = `orders/${orderId}/items/${itemId}/photo-${Date.now()}.jpg`;
+    const { STORAGE, ref, uploadBytes, getDownloadURL } = await import("./firebase-storage");
     const storageEntry = ref(STORAGE, path);
     await uploadBytes(storageEntry, file);
     const url = await getDownloadURL(storageEntry);
@@ -2188,6 +2261,7 @@ export class OrdersService {
   async uploadOrderItemDraftImage(orderId: string, itemId: string, file: File): Promise<string> {
     const extension = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
     const path = `orders/${orderId}/items/${itemId}/draft-${Date.now()}.${extension}`;
+    const { STORAGE, ref, uploadBytes, getDownloadURL } = await import("./firebase-storage");
     const storageEntry = ref(STORAGE, path);
     await uploadBytes(storageEntry, file, { contentType: file.type || "image/jpeg" });
     return getDownloadURL(storageEntry);
@@ -2233,7 +2307,7 @@ export class OrdersService {
     const events = snap.docs.map((docSnap) => {
       const data = docSnap.data() as any;
       const toIso = (val: any) => {
-        if (!val) return new Date().toISOString();
+        if (!val) return "";
         if (val.toDate) return val.toDate().toISOString();
         return String(val);
       };
@@ -2254,7 +2328,8 @@ export class OrdersService {
       } as OrderEvent;
     });
     const last = snap.docs[snap.docs.length - 1];
-    return { events, cursor: last ? last.get("createdAt") : cursor };
+    // El snapshot incluye el ID para desempatar marcas de tiempo iguales.
+    return { events, cursor: last ?? null };
   }
 
   async updateItemState(orderId: string, itemId: string, state: OrderItemState) {
