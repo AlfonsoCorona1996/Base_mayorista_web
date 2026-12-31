@@ -466,12 +466,20 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     const bar = this.orderBar()?.nativeElement;
     const page = bar?.closest<HTMLElement>(".page");
     if (!bar || !page || typeof ResizeObserver === "undefined") return;
+    let frame = 0;
     const observer = new ResizeObserver(() => {
-      page.style.setProperty("--order-bar-height", bar.offsetHeight + "px");
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const height = bar.offsetHeight + "px";
+        if (page.style.getPropertyValue("--order-bar-height") !== height) {
+          page.style.setProperty("--order-bar-height", height);
+        }
+      });
     });
     observer.observe(bar, { box: "border-box" });
     onCleanup(() => {
       observer.disconnect();
+      cancelAnimationFrame(frame);
       page.style.removeProperty("--order-bar-height");
     });
   });
