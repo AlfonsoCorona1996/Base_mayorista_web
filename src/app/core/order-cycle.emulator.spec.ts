@@ -1,7 +1,7 @@
 import { provideHttpClient } from "@angular/common/http";
 import { TestBed } from "@angular/core/testing";
 import { collection, getDocs, query, where, connectFirestoreEmulator, doc, getDocFromServer, setDoc } from "firebase/firestore";
-import { connectAuthEmulator } from "firebase/auth";
+import { connectAuthEmulator, signInAnonymously } from "firebase/auth";
 import { FIRESTORE, FIREBASE_AUTH } from "./firebase.providers";
 import { BusinessScopeService } from "./business-scope.service";
 import { OrdersService, type Order } from "./orders.service";
@@ -14,9 +14,10 @@ import { isTrulyClosed, supplierReceiptBlocked } from "./order-closure";
 // Solo en un emulador vacío y desechable. Ejecutar este archivo de forma aislada.
 // El artículo confirmado simula el resultado de la API de artículos de Node.
 describe("Ciclo de pedido nuevo en Firestore Emulator", () => {
-  beforeAll(() => {
+  beforeAll(async () => {
     connectFirestoreEmulator(FIRESTORE, "127.0.0.1", 8080);
     connectAuthEmulator(FIREBASE_AUTH, "http://127.0.0.1:9099", { disableWarnings: true });
+    await signInAnonymously(FIREBASE_AUTH);
   });
   it("pagina movimientos con la misma fecha sin duplicarlos ni omitirlos", async () => {
     TestBed.configureTestingModule({ providers: [
