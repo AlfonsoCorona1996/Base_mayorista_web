@@ -1,3 +1,4 @@
+import { optimizeBootCache } from "./boot-cache.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -32,7 +33,7 @@ const builtAt = new Date().toISOString();
 
 const build = spawnSync(
   process.execPath,
-  [ngCli, "build", ...process.argv.slice(2)],
+  [ngCli, "build", "--stats-json", ...process.argv.slice(2)],
   { cwd: workspaceRoot, stdio: "inherit", env: process.env },
 );
 if (build.error) throw build.error;
@@ -40,6 +41,7 @@ if (build.status !== 0) process.exit(build.status ?? 1);
 
 const browserOutput = join(workspaceRoot, "dist", "admin-web", "browser");
 mkdirSync(browserOutput, { recursive: true });
+optimizeBootCache(browserOutput);
 writeFileSync(
   join(browserOutput, "version.json"),
   `${JSON.stringify({

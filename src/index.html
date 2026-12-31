@@ -8,9 +8,9 @@
       if (!/^\/main(?:\/|$)/.test(location.pathname)) return;
       const key = "bm.boot.v1";
       const codes = ("html main angular guard session session_ok session_error allowed redirect " +
-        "navigation dashboard orders customers routes insights slow hidden visible js_error script_error rejection " +
-        "update_reload left bootstrap_error navigation_error data_error ready").split(" ");
-      const terminal = ["update_reload", "left", "bootstrap_error", "navigation_error", "data_error", "ready"];
+        "navigation dashboard orders customers routes slow hidden visible js_error script_error rejection " +
+        "retry left bootstrap_error navigation_error data_error ready").split(" ");
+      const terminal = ["retry", "left", "bootstrap_error", "navigation_error", "data_error", "ready"];
       const marks = {};
       let previous = null, stored = false, finished = false;
       try {
@@ -119,7 +119,37 @@
       opacity: 0;
       animation: bm-boot-reveal 0s linear 220ms forwards;
     }
+    #boot-recovery {
+      box-sizing: border-box;
+      position: fixed;
+      z-index: 10000;
+      inset: 0;
+      margin: auto;
+      width: min(23rem, calc(100% - 32px));
+      height: fit-content;
+      max-height: calc(100% - 32px);
+      overflow: auto;
+      background: white;
+      border: 1px solid #dce3ee;
+      border-radius: 16px;
+      color: #17223b;
+      padding: 20px;
+      font: 16px/1.45 system-ui, sans-serif;
+      box-shadow: 0 8px 32px #17223b1a;
+    }
+    #boot-recovery p { margin: 0 0 16px; }
+    #boot-recovery button {
+      border: 0;
+      border-radius: 10px;
+      background: #17223b;
+      color: white;
+      font: inherit;
+      font-weight: 600;
+      width: 100%;
+      min-height: 46px;
+    }
     #app-shell-skeleton.is-leaving {
+      animation: none;
       opacity: 0;
       transition: opacity 0.28s ease;
       pointer-events: none;
@@ -252,6 +282,25 @@
       <div class="boot-block"></div>
     </div>
   </div>
+  <section id="boot-recovery" hidden aria-label="Inicio de Base Mayorista">
+    <p role="status">La página está tardando en abrir. Puedes esperar o volver a intentarlo.</p>
+    <button type="button">Reintentar</button>
+  </section>
+  <script>
+    (function () {
+      var notice = document.getElementById("boot-recovery");
+      // El router puede restaurar la URL raíz cuando falla el guard inicial.
+      var entryUrl = location.href;
+      notice.querySelector("button").addEventListener("click", function () {
+        window.bmBoot?.mark("retry");
+        if (location.href === entryUrl) location.reload();
+        else location.replace(entryUrl);
+      });
+      setTimeout(function () {
+        if (notice.isConnected) notice.hidden = false;
+      }, 8000);
+    })();
+  </script>
   <noscript>Activa JavaScript para continuar usando Base Mayorista.</noscript>
 </body>
 </html>

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from "@angular/core";
+import { DestroyRef, ChangeDetectionStrategy, Component, computed, inject, signal } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { Router } from "@angular/router";
 import { CustomersService } from "../../core/customers.service";
@@ -224,6 +224,8 @@ export default class EmbarquesPage {
     return { active: active.length, inTransit, pendingReceive, packages, incidents };
   });
 
+  private readonly destroyRef = inject(DestroyRef);
+
   constructor() {
     this.refresh().catch(() => null);
   }
@@ -238,7 +240,7 @@ export default class EmbarquesPage {
         this.routes.loadFromFirestore(),
         this.localities.loadFromFirestore(),
       ]);
-      this.shipments.watch();
+      this.shipments.watch(this.destroyRef);
     } catch (error: any) {
       this.error.set(error?.message || "No se pudo cargar embarques.");
     } finally {

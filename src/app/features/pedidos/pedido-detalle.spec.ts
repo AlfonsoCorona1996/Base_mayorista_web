@@ -119,7 +119,7 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
             loadFromFirestore: loadInventory,
           },
         },
-        { provide: NormalizedListingsService, useValue: { getRawPostImageUrls } },
+        { provide: NormalizedListingsService, useValue: { getRawPostImageUrls, loadAllValidated: jasmine.createSpy("loadAllValidated").and.resolveTo([]) } },
         { provide: CatalogProductsService, useValue: { searchCatalog: searchCatalogProducts } },
         { provide: CatalogImportJobsService, useValue: { stop: () => {}, completedJobs: () => [] } },
         { provide: BarcodeProductLookupService, useValue: {} },
@@ -135,9 +135,10 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
           },
         },
         { provide: ManualProductHistoryService, useValue: {
+          load: jasmine.createSpy("load").and.resolveTo(),
           record: jasmine.createSpy("record").and.resolveTo(), entries: () => [], search: () => [],
         } },
-        { provide: ReturnsService, useValue: {} },
+        { provide: ReturnsService, useValue: { returns: () => [] } },
         {
           provide: FinanceService,
           useValue: {
@@ -162,6 +163,150 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
     // Deliberadamente NO se llama a fixture.detectChanges(): eso dispararia
     // ngOnInit() (watch() de servicios reales, resolucion de ruta), que no
     // aplica a pruebas de logica pura de descuento/tabs.
+  });
+
+  describe("Búsqueda local en pedidos BM", () => {
+    function search(term: string) {
+      component.newItemSearch.set(term);
+      component["catalogSearchTerm"].set(term);
+      return component.catalogMatches();
+    }
+
+    beforeEach(() => {
+      spyOn(component, "isCatalogoOrder").and.returnValue(false);
+      spyOn(component["suppliers"], "getById").and.returnValue({ display_name: "Óxido" } as any);
+      component.newItemSource.set("catalogo");
+      component["catalogRows"].set([
+        { normalized_id: "new", created_at: "2026-09-09", listing: {
+          title: "Abrigo", items: [{ variant_name: "CH", sku: "BM-100", colors: ["verde"] }],
+        } },
+        { normalized_id: "old", supplier_id: "ox", created_at: "2023-06-06", listing: {
+          title: "Abrigo con botones", category_hint: "Abrigos", supplierSku: "MK-381",
+          items: [
+            { variant_name: "CH", sku: "BM-777-CH", color: "rojo", stock_state: "in_stock" },
+            { variant_name: "M", sku: "BM-777-M", color_stock: [
+              { color_name: "vino", stock_state: "in_stock" },
+              { color_name: "negro", stock_state: "out_of_stock" },
+            ] },
+          ],
+        } },
+      ] as unknown as NormalizedListingDoc[]);
+    });
+
+    it("encuentra el SKU de una variante antigua y el código de proveedor sin guiones", () => {
+      expect(search("bm777m").map(c => c.variant.variant_name)).toEqual(["M"]);
+      expect(search("MK381").map(c => c.doc.normalized_id)).toEqual(["old"]);
+      expect(search("oxido").map(c => c.doc.normalized_id)).toEqual(["old"]);
+    });
+
+    it("no sustituye un color agotado por otro al filtrar por disponibilidad", () => {
+      const [match] = search("abrigo negro M");
+      expect([match.variant.variant_name, match.color, match.stock]).toEqual(["M", "negro", "Agotado"]);
+      component.setCatalogFilter("stock", "Disponible");
+      expect(search("abrigo negro M")).toEqual([]);
+      expect(search("abrigo vino M")[0].color).toBe("vino");
+    });
+
+    it("combina filtros, conserva el formato antiguo y limpia al cerrar", () => {
+      component.setCatalogFilter("supplier", "ox");
+      component.setCatalogFilter("category", "Abrigos");
+      component.setCatalogFilter("year", "2023");
+      expect(search("abrigo rojo")[0].color).toBe("rojo");
+      expect(component.catalogFilterCount()).toBe(3);
+      component.closeAddItemModal();
+      expect(component.catalogFilterCount()).toBe(0);
+      expect(search("abrigo")[0].stock).toBe("Sin confirmar");
+    });
+  });
+
+  describe("Inventario al cambiar de pestaña", () => {
+    beforeEach(() => {
+      spyOn(component, "orderBusinessId").and.returnValue("bm");
+      spyOnProperty(document, "visibilityState", "get").and.returnValue("visible");
+    });
+
+    it("solo pide el catálogo BM tras escribir una búsqueda local válida", fakeAsync(() => {
+      const load = TestBed.inject(NormalizedListingsService).loadAllValidated;
+      component.openAddItemModal();
+      tick(200);
+      expect(load).not.toHaveBeenCalled();
+      component.onNewItemSearchChange("a");
+      tick(200);
+      expect(load).not.toHaveBeenCalled();
+      component.onNewItemSearchChange("ab");
+      component.onNewItemSearchChange("abrigo");
+      tick(200);
+      expect(load).toHaveBeenCalledOnceWith("bm");
+    }));
+
+    it("no inicia una búsqueda pendiente al cerrar o pasar a inventario", fakeAsync(() => {
+      component.openAddItemModal();
+      component.onNewItemSearchChange("abrigo");
+      component.closeAddItemModal();
+      tick(200);
+      component.openAddItemModal();
+      component.onNewItemSearchChange("vestido");
+      component.onNewItemSourceChange("inventario");
+      component.onNewItemSearchChange("sandalia");
+      tick(200);
+      expect(TestBed.inject(NormalizedListingsService).loadAllValidated).not.toHaveBeenCalled();
+    }));
+
+    it("conserva la carga de variantes durante la edición de una ficha BM", async () => {
+      const item = { item_id: "1", source: "catalogo", product_id: "ref" } as OrderItem;
+      ordersGetById.and.returnValue({ items: [item] } as Order);
+      component.orderId.set("p1");
+      component.addItemMode.set("edit");
+      component.editTargetItemId.set("1");
+      await component["refreshAddItemSources"]({ force: true });
+      expect(TestBed.inject(NormalizedListingsService).loadAllValidated).toHaveBeenCalledOnceWith("bm");
+    });
+
+    it("reutiliza una consulta reciente y vuelve a pedir existencias sin movimientos tras seis segundos", fakeAsync(() => {
+      component["onVisibilityChange"]();
+      expect(loadInventory).not.toHaveBeenCalled();
+      component.addItemModalOpen.set(true);
+      component["onVisibilityChange"]();
+      component["onWindowFocus"]();
+      flushMicrotasks();
+      tick(5999);
+      component["onVisibilityChange"]();
+      flushMicrotasks();
+      expect(loadInventory).toHaveBeenCalledOnceWith({ includeMovements: false });
+      tick(1);
+      component["onWindowFocus"]();
+      flushMicrotasks();
+      expect(loadInventory).toHaveBeenCalledTimes(2);
+      expect(component.inventoryLoaded()).toBeTrue();
+    }));
+
+    it("permite reintento manual y descarta la carga reciente si falla el inventario", fakeAsync(() => {
+      component.addItemModalOpen.set(true);
+      component.retryAddItemInventory();
+      flushMicrotasks();
+      loadInventory.and.rejectWith(new Error("sin conexión"));
+      component.retryAddItemInventory();
+      flushMicrotasks();
+      expect(component.inventorySourceError()).toBeTruthy();
+      loadInventory.and.resolveTo();
+      component["onVisibilityChange"]();
+      flushMicrotasks();
+      expect(loadInventory).toHaveBeenCalledTimes(3);
+      expect(component.inventorySourceError()).toBeNull();
+    }));
+
+    it("recupera resultados al escribir aunque el campo conserve el foco", fakeAsync(() => {
+      component.newItemSource.set("inventario");
+      component.showProductList.set(false);
+      component.onNewItemSearchChange("Prenda 199");
+      expect(component.showProductList()).toBeTrue();
+      tick(1000);
+    }));
+
+    it("prepara la imagen de la nota sin cargar el historial de movimientos", async () => {
+      await component["ensureSalesNoteImageSourcesReady"]();
+      expect(loadInventory).toHaveBeenCalledOnceWith({ includeMovements: false });
+    });
   });
 
   it("should create", () => {
@@ -402,7 +547,7 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
       })], jasmine.any(Array));
     });
 
-    it("muestra el aviso completo sin desbordar el modal en los cinco tamaños requeridos", async () => {
+    it("muestra el aviso completo sin desbordar el modal en los tamaños requeridos", async () => {
       TestBed.inject(AuthzService).canCap = () => true;
       component.initialHydration.set(false);
       component.addItemModalOpen.set(true);
@@ -424,7 +569,7 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
       expect(root.querySelector(".manual-below-cost-authorize")).toBeTruthy();
 
       const css = Array.from(document.styleSheets).flatMap(sheet => Array.from(sheet.cssRules, rule => rule.cssText)).join("\n");
-      for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024], [390, 844], [360, 800]]) {
+      for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024], [440, 956], [390, 844], [360, 800], [320, 568], [844, 390]]) {
         const frame = document.createElement("iframe");
         frame.style.width = `${width}px`;
         frame.style.height = `${height}px`;
@@ -453,6 +598,31 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
           expect(message.clientHeight).withContext(label).toBeGreaterThan(0);
           const actions = doc.querySelector<HTMLElement>(".sheet-add-item-ios .sheet-footer")!;
           expect(message.getBoundingClientRect().bottom).withContext(label).toBeLessThanOrEqual(actions.getBoundingClientRect().top);
+          if (width <= 1024) {
+            const backdrop = doc.querySelector<HTMLElement>(".product-editor-backdrop")!;
+            const visible = height < 450 ? 190 : 420;
+            doc.documentElement.style.setProperty("--add-item-vv-height", visible + "px");
+            doc.documentElement.style.setProperty("--add-item-vv-top", "30px");
+            const field = dialog.querySelector<HTMLInputElement>("input:not([disabled]):not([type=hidden]):not([type=radio])")!;
+            field.focus();
+            expect(dialog.getBoundingClientRect().top).withContext(label).toBeGreaterThanOrEqual(29);
+            expect(dialog.getBoundingClientRect().bottom).withContext(label).toBeLessThanOrEqual(visible + 31);
+            if (visible === 190) {
+              // La primera vista sobre el teclado debe incluir las dos acciones.
+              expect(actions.getBoundingClientRect().bottom).withContext(label).toBeLessThanOrEqual(visible + 31);
+              expect(body.clientHeight).withContext(label).toBeGreaterThanOrEqual(44);
+              dialog.scrollTop = dialog.scrollHeight;
+            }
+            expect(actions.getBoundingClientRect().bottom).withContext(label).toBeLessThanOrEqual(visible + 31);
+            expect(backdrop.getBoundingClientRect().height).withContext(label).toBeCloseTo(height, 0);
+            field.blur();
+            dialog.scrollTop = 0;
+            body.scrollTop = body.scrollHeight;
+            if (width <= 640 || height < 450) {
+              expect(dialog.getBoundingClientRect().height).withContext(label).toBeCloseTo(height, 0);
+            }
+            expect(dialog.scrollWidth).withContext(label).toBeLessThanOrEqual(dialog.clientWidth);
+          }
           const save = actions.querySelector<HTMLButtonElement>(".primary")!;
           const authorize = doc.querySelector<HTMLButtonElement>(".manual-below-cost-authorize");
           expect(save.getBoundingClientRect().height).withContext(label).toBeGreaterThanOrEqual(44);
@@ -754,6 +924,35 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
       inventoryRows.set([item]);
       await component.pickInventory(item);
     }
+
+    it("difiere las fotos del pedido y de las sugerencias sin perder su descripción", () => {
+      const image = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
+      const order = makeOrder([{
+        item_id: "sandalia", title: "Sandalia rosa", source: "catalogo", state: "borrador",
+        image_url: image, quantity: 1, price_cost: 50, price_clienta: 80, price_public: 100,
+      }]);
+      order.packages = [];
+      order.timeline = [];
+      ordersGetById.and.returnValue(order);
+      component.orderId.set(order.order_id);
+      component.initialHydration.set(false);
+      inventoryRows.set([makeInventoryItem("INV-1", 2, { image_urls: [image] })]);
+      component.addItemModalOpen.set(true);
+      component.newItemSource.set("inventario");
+      component.newItemSearch.set("sandalia");
+      component.showProductList.set(true);
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      const photo = root.querySelector<HTMLImageElement>(".image-container img");
+      const thumb = root.querySelector<HTMLImageElement>(".listbox-thumb");
+      expect(photo?.alt).toBe("Sandalia rosa");
+      expect(thumb?.closest("button")?.getAttribute("aria-label")).toContain("Sandalia de inventario");
+      for (const img of [photo, thumb]) {
+        expect(img?.loading).toBe("lazy");
+        expect(img?.decoding).toBe("async");
+        expect(img?.getAttribute("src")).toBe(image);
+      }
+    });
 
     it("excluye de las sugerencias los artículos sin piezas disponibles", () => {
       inventoryRows.set([
@@ -1323,6 +1522,26 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
       return order;
     }
 
+    for (const status of ["entregado", "entregado_parcial", "pago_pendiente", "pagado_parcial", "pagado", "closed", "cancelado", "devuelto"] as const) {
+      it("bloquea recepción individual y masiva sin línea de proveedor en " + status, async () => {
+        const order = prepareBulkOrder(1);
+        order.status = status;
+        expect(component.visibleProductCardsVm()[0].showSupplierReceive).toBeFalse();
+        expect(component.productBulkActionType(order)).toBeNull();
+        await component.receiveItem(order, order.items[0]);
+        await component.runProductBulkAction();
+        expect(upsertSupplierOperations).not.toHaveBeenCalled();
+        expect(receiveSupplierLine).not.toHaveBeenCalled();
+      });
+    }
+
+    it("descarta el clic de una pestaña anterior a la entrega", async () => {
+      const order = prepareBulkOrder(1);
+      ordersGetById.and.returnValue({ ...order, delivery_status: "delivered" });
+      await component.receiveItem(order, order.items[0]);
+      expect(upsertSupplierOperations).not.toHaveBeenCalled();
+    });
+
     it("muestra progreso mientras prepara y completa la recepción", async () => {
       prepareBulkOrder(3);
       let resolveUpsert!: (value: number) => void;
@@ -1343,6 +1562,31 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
       expect(component.productBulkActionSaving()).toBeFalse();
       expect(component.productBulkActionProgress()).toBeNull();
       expect(component.actionToast()).toContain("3 producto(s) recibido(s)");
+    });
+
+    it("distingue liquidación de cierre y evita ofrecer un segundo cobro", () => {
+      const order = prepareBulkOrder(1);
+      order.status = "pagado";
+      order.delivered_at = "2026-12-22T12:00:00Z";
+      order.delivery_status = "delivered";
+      order.customer_payment_status = "collected";
+      order.items[0].price_clienta = 100;
+      order.totals = { ...order.totals, paid_amount: 100 };
+      expect(component.closureNotice()?.label).toContain("conciliar");
+      expect(component.canCompleteClosure(order)).toBeFalse();
+      order.settlement_status = "reconciled";
+      expect(component.canCompleteClosure(order)).toBeTrue();
+      order.delivery_status = "pending";
+      expect(component.canCompleteClosure(order)).toBeFalse();
+      expect(component.canRegisterPayment(order)).toBeFalse();
+    });
+
+    it("muestra el cierre real en el detalle", () => {
+      const order = prepareBulkOrder(1);
+      order.status = "closed";
+      order.delivered_at = "2026-12-22T12:00:00Z";
+      order.totals = { ...order.totals, paid_amount: 100 };
+      expect(component.closureNotice()?.label).toBe("Pedido cerrado");
     });
 
     it("procesa varias líneas a la vez y consolida actualizaciones y recargas", async () => {

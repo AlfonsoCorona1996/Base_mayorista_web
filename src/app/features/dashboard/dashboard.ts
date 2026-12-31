@@ -1,15 +1,17 @@
 import { markBoot } from "../../core/boot-trace";
-import { Component, ChangeDetectionStrategy, inject, OnInit, signal } from "@angular/core";
+import { PerfMetricsService } from "../../core/perf-metrics.service";
+import { Component, ChangeDetectionStrategy, computed, inject, OnInit, signal } from "@angular/core";
 import { RouterLink, Router } from "@angular/router";
 import { CurrencyPipe, DatePipe, NgClass } from "@angular/common";
 import { lastValueFrom } from "rxjs";
-import { SmartAlertsService, SmartAlert, AlertSeverity } from "../../core/smart-alerts.service";
-import { OrdersService } from "../../core/orders.service";
+import { DASHBOARD_ORDERS, SmartAlertsService, SmartAlert, AlertSeverity } from "../../core/smart-alerts.service";
 import { CustomersService } from "../../core/customers.service";
 import { RoutesService } from "../../core/routes.service";
 import { RouteRunsService } from "../../services/route-runs.service";
 import { AuthzService } from "../../core/authz.service";
 import { UserAdminApiService } from "../../services/user-admin-api.service";
+
+import { dashboardOrdersProviders } from "./dashboard-orders";
 
 interface AlertGroup {
   category: string;
@@ -74,13 +76,14 @@ interface MarketInsightsSnapshot {
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
   selector: "app-dashboard",
+  providers: [...dashboardOrdersProviders, SmartAlertsService],
   imports: [RouterLink, CurrencyPipe, DatePipe, NgClass],
   templateUrl: "./dashboard.html",
   styleUrl: "./dashboard.css",
 })
 export default class DashboardPage implements OnInit {
   readonly alertsSvc = inject(SmartAlertsService);
-  private readonly ordersSvc = inject(OrdersService);
+  private readonly ordersSvc = inject(DASHBOARD_ORDERS);
   private readonly customersSvc = inject(CustomersService);
   private readonly routesSvc = inject(RoutesService);
   private readonly routeRuns = inject(RouteRunsService);
@@ -93,7 +96,19 @@ export default class DashboardPage implements OnInit {
   readonly criticalCount = this.alertsSvc.criticalCount;
   readonly schedulingRouteId = signal<string | null>(null);
   readonly actionError = signal<string | null>(null);
+  private readonly perf = inject(PerfMetricsService);
   readonly loading = signal(true);
+  readonly ordersUnavailable = computed(() => this.ordersSvc.syncState() === "error");
+
+  async retryOrders(): Promise<void> {
+    if (this.loading() || !this.ordersUnavailable()) return;
+    this.loading.set(true);
+    try {
+      await this.ordersSvc.loadFromFirestore();
+    } finally {
+      this.loading.set(false);
+    }
+  }
   readonly skeletonKpiCards = [0, 1, 2, 3, 4];
   readonly skeletonAlertColumns = [0, 1];
   readonly skeletonAlertItems = [0, 1];
@@ -117,6 +132,7 @@ export default class DashboardPage implements OnInit {
 
   async ngOnInit(): Promise<void> {
     markBoot("dashboard");
+    const started = this.perf.now();
     this.loading.set(true);
     try {
       await Promise.all([
@@ -124,11 +140,14 @@ export default class DashboardPage implements OnInit {
         this.customersSvc.loadFromFirestore().then(() => markBoot("customers")),
         this.routesSvc.loadFromFirestore().then(() => markBoot("routes")),
       ]);
-      markBoot("insights");
-      await this.loadMarketInsightsLatest();
-      markBoot(this.ordersSvc.syncState() === "error" ? "data_error" : "ready");
+      this.perf.record("dashboard_data_ms", started, { result: this.ordersUnavailable() ? "error" : "success" });
+      markBoot(this.ordersUnavailable() ? "data_error" : "ready");
+      // El análisis comercial tiene sus propios estados de carga y error.
+      void this.loadMarketInsightsLatest();
     } catch (error) {
       markBoot("data_error");
+      this.perf.record("dashboard_data_ms", started, { result: "error" });
+      this.marketInsightsLoading.set(false);
       throw error;
     } finally {
       this.loading.set(false);

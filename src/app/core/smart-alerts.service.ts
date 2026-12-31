@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from "@angular/core";
+import { DestroyRef, InjectionToken, Injectable, computed, inject, signal } from "@angular/core";
 import { OrdersService, Order, OrderStatus } from "./orders.service";
 import { CustomersService, Customer } from "./customers.service";
 import { RoutesService } from "./routes.service";
@@ -153,9 +153,14 @@ interface DataQualitySnapshot {
   generated_at: string;
 }
 
+export type DashboardOrders = Pick<OrdersService, "list" | "loadFromFirestore"> & { syncState: () => ReturnType<OrdersService["syncState"]> };
+export const DASHBOARD_ORDERS = new InjectionToken<DashboardOrders>("Dashboard orders", {
+  factory: () => inject(OrdersService),
+});
+
 @Injectable({ providedIn: "root" })
 export class SmartAlertsService {
-  private orders = inject(OrdersService);
+  private orders = inject(DASHBOARD_ORDERS);
   private customers = inject(CustomersService);
   private routes = inject(RoutesService);
   private listings = inject(NormalizedListingsService);
@@ -166,7 +171,7 @@ export class SmartAlertsService {
 
   constructor() {
     // Escuchar el snapshot de calidad en tiempo real (se actualiza 1x/semana en backend)
-    onSnapshot(
+    const unsubscribe = onSnapshot(
       doc(this.firestore, "data_quality_snapshots", "latest"),
       (snap) => {
         if (snap.exists()) {
@@ -175,6 +180,7 @@ export class SmartAlertsService {
       },
       (err) => console.warn("[SmartAlerts] No se pudo leer snapshot de calidad:", err.message),
     );
+    inject(DestroyRef).onDestroy(unsubscribe);
   }
 
   private getCustomerDisplayName(customerId: string): string {

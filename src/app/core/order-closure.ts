@@ -86,3 +86,23 @@ export function canCloseBySettlement(order: ClosureOrderLike, paymentStatus: str
     && isFullySettled(order)
     && !deliveryInventoryOpen(order);
 }
+
+/** Al entregar se eliminan las líneas de proveedor. Su ausencia ya no indica un faltante. */
+export function supplierReceiptBlocked(order: {
+  status?: string | null;
+  delivery_status?: string | null;
+  delivered_at?: unknown;
+  closed_at?: unknown;
+}): boolean {
+  return !!order.closed_at || order.delivery_status === "delivered"
+    || isAtOrAfterDelivery(order) || order.status === "cancelado" || order.status === "devuelto";
+}
+
+/** Solo las etapas previas al empaque pueden derivarse de líneas de proveedor.
+ * La captura requiere la confirmación explícita del operador. */
+export function canDeriveSupplierStage(order: Parameters<typeof supplierReceiptBlocked>[0], allowDraft = false): boolean {
+  if (supplierReceiptBlocked(order)) return false;
+  if (order.status === "borrador") return allowDraft;
+  return ["confirmando_proveedor", "reservado_inventario", "solicitado_proveedor",
+    "supplier_processing", "en_transito", "inbound_in_transit"].includes(String(order.status));
+}

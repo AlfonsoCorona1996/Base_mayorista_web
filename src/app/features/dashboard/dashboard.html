@@ -12,7 +12,7 @@
       <div class="dash-badge-skeleton" aria-hidden="true">
         <span class="skeleton-line skeleton-pill"></span>
       </div>
-    } @else if (criticalCount() > 0) {
+    } @else if (!ordersUnavailable() && criticalCount() > 0) {
       <div class="dash-badge-critical">
         <span class="material-symbols-rounded">error</span>
         {{ criticalCount() }} critico{{ criticalCount() > 1 ? "s" : "" }}
@@ -20,6 +20,15 @@
     }
   </header>
 
+  @if (ordersUnavailable()) {
+    <section class="orders-unavailable" aria-labelledby="orders-retry-title">
+      <div role="alert">
+        <strong id="orders-retry-title">No pudimos verificar los pedidos</strong>
+        <p>Los indicadores y las alertas están en pausa para evitar mostrar saldos incompletos.</p>
+      </div>
+      <button type="button" (click)="retryOrders()" [disabled]="loading()">Reintentar</button>
+    </section>
+  } @else {
   <section class="kpi-grid">
     @if (loading()) {
       @for (card of skeletonKpiCards; track card) {
@@ -192,6 +201,8 @@
       </div>
     }
   </section>
+
+  }
 
   <section class="insights-section">
     <div class="insights-header">

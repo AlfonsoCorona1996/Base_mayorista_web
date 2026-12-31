@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from "@angular/core";
+import { DestroyRef, ChangeDetectionStrategy, Component, computed, inject, signal } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { Router } from "@angular/router";
 import { CustomersService } from "../../core/customers.service";
@@ -121,6 +121,8 @@ export default class DurangoPage {
     historial: this.historyRows().length,
   }));
 
+  private readonly destroyRef = inject(DestroyRef);
+
   constructor() {
     this.refresh().catch(() => null);
   }
@@ -134,7 +136,7 @@ export default class DurangoPage {
         this.customers.loadFromFirestore(),
         this.expenseReports.loadAll().catch(() => null),
       ]);
-      this.shipments.watch();
+      this.shipments.watch(this.destroyRef);
     } catch (error: any) {
       this.error.set(error?.message || "No se pudo cargar operación Durango.");
     } finally {
