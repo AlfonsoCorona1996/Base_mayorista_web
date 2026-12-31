@@ -98,3 +98,15 @@
     overflow: visible;
   }
 }
+
+/* Incluir relleno y bordes en las medidas del editor, incluso antes
+   de cargar la hoja global en WebKit. */
+.page,
+.product-editor-backdrop .sheet.full.sheet-add-item-ios,
+.sheet-add-item-ios .sheet-footer {
+  box-sizing: border-box;
+}
+
+.sheet-add-item-ios .btn.manual-below-cost-authorize {
+  min-height: var(--ui-touch-target-min, 44px);
+}
