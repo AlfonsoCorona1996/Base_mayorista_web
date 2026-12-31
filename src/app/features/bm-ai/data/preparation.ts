@@ -4,6 +4,8 @@ const calendar = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit'
 });
 export const day = (ms: number) => calendar.format(ms);
+const time = new Intl.DateTimeFormat('es-MX', { timeZone: 'America/Mexico_City', hour: '2-digit', minute: '2-digit', hour12: false });
+export const clock = (ms: number) => time.format(ms);
 export const display = (iso: string) => iso.split('-').reverse().join('/');
 export function lastDays(n: number) {
   const end = day(Date.now());
@@ -44,7 +46,7 @@ export function prepare(lines: Line[], start: string, end: string) {
     const identified = !!(official && l.clientId && VERIFIED.includes(l.clientResolution));
     const photo = l.photo?.sha || l.requestPhotos[0] || null;
     return [{
-      id: l.id, date, identified, photo,
+      id: l.id, date, at: l.createdAt, identified, photo, line: l, written: l.client?.trim() || null,
       clientKey: identified ? 'c:' + l.clientId : 'r:' + l.id,
       client: official || l.client?.trim() || 'Sin clienta', ref: (identified ? l.clientId! : l.id).slice(-6),
       productKey: l.product?.id ? 'p:' + l.product.id : 'r:' + l.id,
@@ -78,3 +80,23 @@ export function group(rows: Row[], mode: Mode) {
   }).sort((a,b) => a.title.localeCompare(b.title, 'es'));
 }
 export type Group = ReturnType<typeof group>[number];
+
+/** Requests of one written name and one seller (to identify), or of one official client (to correct). */
+export interface NameGroup { key: string; written: string | null; seller: string | null; rows: Row[]; identified: boolean;
+  official: string | null; clientId: string | null }
+const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+/** Captured by hand: the server has no way to give them an official client yet, so they are never offered to identify. */
+export const captured = (rows: Row[]) => rows.filter(r => !r.identified && r.line.origin !== 'whatsapp');
+/** Without a written name or a known seller there is nothing that proves two requests are of the same person. */
+export function pendingNames(rows: Row[]): NameGroup[] {
+  const map = new Map<string, NameGroup>();
+  for (const row of rows) {
+    if (row.identified || row.line.origin !== 'whatsapp') continue;
+    const seller = row.line.seller;
+    const key = row.written && seller ? 'n:' + seller.id + ':' + fold(row.written) : 'r:' + row.id;
+    if (!map.has(key)) map.set(key, { key, written: row.written, seller: seller?.name ?? null, rows: [], identified: false, official: null, clientId: null });
+    map.get(key)!.rows.push(row);
+  }
+  for (const g of map.values()) g.rows.sort((a, b) => a.at - b.at);
+  return [...map.values()].sort((a, b) => b.rows.length - a.rows.length || a.rows[0].at - b.rows[0].at);
+}

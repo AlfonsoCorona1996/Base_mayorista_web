@@ -18,6 +18,9 @@ input[type=date] { appearance:none; }
 .row { border-top:1px solid var(--bm-line); display:grid; grid-template-columns:68px minmax(0,1fr); gap:12px; padding:14px 0; }
 .row:last-child { padding-bottom:0; }
 bm-photo { width:68px; aspect-ratio:3 / 4; }
+.acts { display:flex; flex-wrap:wrap; gap:8px; }
+.ask { padding:12px; border-radius:var(--ui-radius-sm); background:var(--bm-warn-tint); }
+.ask ul { padding-left:20px; list-style:disc; }
 b,.notice { font-size:.875rem; }
 .notice { color:var(--bm-no); font-weight:600; }
 @media(max-width:400px) { .dates { grid-template-columns:1fr; } }

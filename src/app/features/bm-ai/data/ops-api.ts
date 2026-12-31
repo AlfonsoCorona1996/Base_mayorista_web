@@ -5,6 +5,7 @@ import { environment } from '../../../../environments/environment';
 import {
   CycleDetail, CycleList, Decision, DecisionResult, Home, LinePage, ManualItem, Notices, ProductPage, ProductDetail, Pulse, Purchases,
   SupplierRef, Suppliers, WriteResult, Line, ClientSearch, AliasProposals, Intake, BatchReviewResult, PilotMetrics,
+  DirectoryRefresh, IdentifyManyBody, IdentifyManyResult,
 } from './ops-models';
 
 type Query = Record<string, string | number | null | undefined>;
@@ -74,6 +75,10 @@ export class OpsApi {
   identifyClient(request: string, body: { revision: string | null; client: string; client_id: string | null }, key: string) {
     return this.post<{ reviewId: number | string }>('/requests/' + encodeURIComponent(request) + '/client', body, key);
   }
+  /** One official client for the requests the person selected; each one is checked against what she was seeing. */
+  identifyMany(body: IdentifyManyBody, key: string) { return this.post<IdentifyManyResult>('/requests/clients', body, key); }
+  /** Reads the official directory now, to choose a client that was just registered. */
+  refreshClients() { return this.post<DirectoryRefresh>('/clients/refresh', {}, newKey()); }
   decideAlias(body: { proposal: string; decision: 'approve' | 'reject' }, key: string) { return this.post('/aliases/decisions', body, key); }
   /** Audited batch review from the exceptions tray (each item keeps its own revision check and receipt). */
   reviewBatch(kind: 'publications' | 'requests', ids: string[], decision: 'confirm' | 'reject', key: string) {

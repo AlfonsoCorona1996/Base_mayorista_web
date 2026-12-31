@@ -1,0 +1,92 @@
+@if (target(); as g) {
+  <section [attr.aria-label]="'Identificar ' + name(g)">
+    <button type="button" class="btn ghost back" (click)="open.emit(null)"><span class="icon" aria-hidden="true">arrow_back</span>{{ g.identified ? 'Volver a los grupos' : 'Todos los nombres' }}</button>
+    @if (place()) { <p class="meta">{{ place() }}</p> }
+    <h2 #title tabindex="-1">{{ g.identified ? 'Cambiar clienta de ' + g.official : name(g) }}</h2>
+    <p>{{ who(g) }} · {{ count(g.rows.length) }}</p>
+    @if (notice()) { <p class="alert" role="alert"><span class="icon" aria-hidden="true">info</span>{{ notice() }}</p> }
+
+    <fieldset [disabled]="saving()">
+      <legend>1. ¿Cuáles son de la misma clienta?</legend>
+      @if (g.rows.length > 1) {
+        <button type="button" class="btn" (click)="all()">{{ picked().size === g.rows.length ? 'Quitar selección' : 'Seleccionar las ' + g.rows.length }}</button>
+      }
+      <ul class="requests">
+        @for (r of g.rows; track r.id) {
+          <li [class.on]="picked().has(r.id)">
+            <div class="request">
+              <bm-photo [sha]="r.photo" [alt]="r.product" [zoomable]="true" (open)="r.photo && zoom.emit(r.photo)" />
+              <label class="pick">
+                <input type="checkbox" [checked]="picked().has(r.id)" (change)="toggle(r.id)" />
+                <span><strong>{{ r.product }}</strong>
+                  <span class="meta">{{ r.variant }} · {{ r.quantity == null ? 'Cantidad por revisar' : pieces(r.quantity) }}</span>
+                  <span class="meta">{{ display(r.date) }}, {{ clock(r.at) }}</span>
+                  @if (g.identified && r.written) { <span class="meta">Escrito: «{{ r.written }}»</span> }</span>
+              </label>
+            </div>
+            <button type="button" class="btn ghost" [attr.aria-expanded]="chats().has(r.id)" (click)="messages(r.id)">
+              <span class="icon" aria-hidden="true">forum</span>{{ chats().has(r.id) ? 'Ocultar mensajes' : 'Ver mensajes' }}</button>
+            @if (chats().get(r.id); as chat) {
+              @if (chat === 'loading') { <p class="chat" role="status">Cargando mensajes…</p> }
+              @else if (chat === 'error') { <p class="chat" role="alert">No se pudieron cargar. Toca de nuevo para intentar.</p> }
+              @else {
+                <ul class="chat">@for (m of chat; track $index) { <li><span class="meta">{{ clock(m.time) }}</span> {{ m.text }}</li> } @empty { <li>Solo hay foto, sin texto.</li> }</ul>
+              }
+            }
+          </li>
+        }
+      </ul>
+    </fieldset>
+
+    <fieldset [disabled]="saving()">
+      <legend>2. ¿Quién es?</legend>
+      <label class="field"><span>Buscar en Clientas</span>
+        <input class="input" type="search" autocomplete="off" enterkeyhint="search" placeholder="Nombre o apellido" #q [value]="query()" (input)="search(q.value)" /></label>
+      @if (error()) {
+        <p class="alert" role="alert">{{ error() }}</p>
+        <button type="button" class="btn" (click)="load()">Intentar de nuevo</button>
+      } @else if (data(); as d) {
+        @if (!d.available) { <p class="alert" role="alert">El directorio de clientas no está disponible. Puedes dejar esta solicitud pendiente y seguir.</p> }
+        @else {
+          @if (repeated().size) { <p class="alert"><span class="icon" aria-hidden="true">group</span>Hay fichas con el mismo nombre. Revisa la ciudad antes de elegir.</p> }
+          <ul class="candidates" [attr.aria-busy]="searching()">
+            @for (c of d.items; track c.id) {
+              <li><label [class.on]="choice()?.id === c.id">
+                <input type="radio" name="bm-candidate" [checked]="choice()?.id === c.id" (change)="choice.set(c)" />
+                <span><strong>{{ c.label }}</strong>
+                  @if (c.place !== undefined) { <span>{{ c.place ?? 'Sin ciudad registrada' }}</span> }
+                  <span class="meta">{{ reason(c.reason) }}{{ c.id === g.clientId ? ' · Asignada ahora' : '' }}</span></span>
+              </label></li>
+            } @empty { <li class="none">{{ query().trim() ? 'Nadie coincide con esa búsqueda.' : 'Sin sugerencias. Busca por nombre o apellido.' }}</li> }
+          </ul>
+        }
+      } @else { <p role="status">Buscando clientas…</p> }
+      <div class="bar">
+        <button type="button" class="btn" (click)="register.emit()"><span class="icon" aria-hidden="true">person_add</span>No está: dar de alta</button>
+        <button type="button" class="btn ghost" [disabled]="searching()" (click)="refreshDirectory()"><span class="icon" aria-hidden="true">refresh</span>Actualizar directorio</button>
+      </div>
+    </fieldset>
+
+    <div class="save">
+      <p aria-live="polite">{{ !picked().size ? 'Marca al menos una solicitud.' : !choice() ? 'Elige a la clienta.' : count(picked().size) + ' para ' + choice()!.label + '.' }}</p>
+      <button type="button" class="btn primary lg block" [disabled]="saving() || !choice() || !picked().size" (click)="save()">{{ saving() ? 'Guardando…' : 'Guardar clienta' }}</button>
+      @if (!g.identified) { <button type="button" class="btn ghost block" [disabled]="saving()" (click)="skip.emit(g.key)">Dejar pendiente y seguir</button> }
+    </div>
+  </section>
+} @else {
+  <section aria-label="Clientas por identificar">
+    <h2 #title tabindex="-1">{{ total() ? 'Identificar clientas' : 'Nada por identificar' }}</h2>
+    @if (total()) {
+      <p>{{ count(total()) }} sin ficha, en {{ groups().length === 1 ? '1 nombre' : groups().length + ' nombres' }}. Mientras tanto siguen en los reportes, sin etiqueta.</p>
+      <ul class="names">
+        @for (g of groups(); track g.key) {
+          <li><button type="button" (click)="open.emit(g.rows[0].id)">
+            <bm-photo [sha]="g.rows[0].photo" alt="" />
+            <span><strong>{{ name(g) }}</strong><span>{{ who(g) }}</span><span class="meta">{{ count(g.rows.length) }} · {{ dates(g.rows) }}</span></span>
+            <span class="icon" aria-hidden="true">chevron_right</span>
+          </button></li>
+        }
+      </ul>
+    } @else { <p>Ya puedes revisar los grupos e imprimir las etiquetas.</p> }
+  </section>
+}

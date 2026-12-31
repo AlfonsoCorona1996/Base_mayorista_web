@@ -13,6 +13,8 @@ import { AppVersionService } from '../../core/app-version.service';
 import MainLayout from '../main/main-layout';
 import { OPS_SESSION_KEY } from './data/ops-runtime';
 import { OpsApi } from './data/ops-api';
+import { ObserverApi } from '../observer-ai/observer-api';
+import { of } from 'rxjs';
 import { BM_AI_ROUTES } from './bm-ai.routes';
 import { LINES, Scenario, mockOpsApi } from './testing/ops-fixtures';
 import { BmPieces } from './ui/pieces';
@@ -40,9 +42,14 @@ class StoryHost implements OnInit {
 }
 
 const access = { state: signal('ready'), showInMenu: computed(() => true) };
+const observer = { dashboard: () => of({ observer: null, publications: [], requests: [], awaiting: 0, purchases: [] }),
+  detail: () => of({ current: null, revision: '1', events: [], fields: null, provisional: null, contradictions: [],
+    evidence: [{ id: 'm1', text: '', time: 1798650000, photo: true, anchor: false, include: null, reason: '' },
+      { id: 'm2', text: 'Lupe talla M blanco', time: 1798650060, photo: false, anchor: false, include: null, reason: '' }] }) };
 const setup = (scenario: Scenario = 'data') => applicationConfig({ providers: [
   provideRouter([{ path: 'main/ai', children: BM_AI_ROUTES }], withHashLocation()),
   { provide: OpsApi, useValue: mockOpsApi(scenario) },
+  { provide: ObserverApi, useValue: observer },
   { provide: ObserverAccess, useValue: access },
   { provide: OPS_SESSION_KEY, useValue: () => 'storybook' },
 ] });
@@ -69,6 +76,7 @@ const layoutServices = [
 const inLayout = (scenario: Scenario = 'data') => applicationConfig({ providers: [
   provideRouter([{ path: 'main', component: MainLayout, children: [{ path: 'ai', children: BM_AI_ROUTES }] }], withHashLocation()),
   { provide: OpsApi, useValue: mockOpsApi(scenario) },
+  { provide: ObserverApi, useValue: observer },
   { provide: ObserverAccess, useValue: access },
   { provide: OPS_SESSION_KEY, useValue: () => 'storybook' },
   ...layoutServices,
@@ -94,6 +102,9 @@ export const SolicitudesSinConexion: Story = { args: { url: '/main/ai/solicitude
 export const SolicitudesCargando: Story = { args: { url: '/main/ai/solicitudes' }, decorators: [setup('slow')] };
 export const Cierres: Story = { args: { url: '/main/ai/cierres' }, decorators: [setup()] };
 export const CierreDetalle: Story = { args: { url: '/main/ai/cierres/cyc_1' }, decorators: [setup()] };
+export const Preparacion: Story = { args: { url: '/main/ai/cierres/preparacion?desde=2000-01-01&hasta=2099-12-31' }, decorators: [setup()] };
+export const PreparacionNombres: Story = { args: { url: '/main/ai/cierres/preparacion?desde=2000-01-01&hasta=2099-12-31&paso=identificar' }, decorators: [setup()] };
+export const PreparacionIdentificar: Story = { args: { url: '/main/ai/cierres/preparacion?desde=2000-01-01&hasta=2099-12-31&paso=identificar&solicitud=r9' }, decorators: [setup()] };
 export const Avisos: Story = { args: { url: '/main/ai/seguimiento' }, decorators: [setup()] };
 export const LayoutSolicitudes: Story = { args: { url: '/main/ai/solicitudes?estado=todas' }, decorators: [inLayout()] };
 export const LayoutSolicitudesMenuCerrado: Story = { args: { url: '/main/ai/solicitudes?estado=todas', menu: 'closed' }, decorators: [inLayout()] };

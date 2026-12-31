@@ -168,7 +168,11 @@ export interface ManualItem {
 }
 
 /** Directory candidates for one request. Only the matching clients travel; reason explains the match. */
-export interface ClientCandidate { id: string; label: string; reason: string; strong: boolean }
+export interface ClientCandidate { id: string; label: string; reason: string; strong: boolean; /** Town; null when the record has none. */ place?: string | null }
+export interface IdentifyManyBody { client_id: string; items: { id: string; revision: string; seen: string | null }[] }
+export interface IdentifyManyResult { client: { id: string; official: string }; done: number;
+  results: { id: string; status: 'done' | 'conflict' | 'missing'; current?: string | null }[] }
+export interface DirectoryRefresh { ok: boolean; retryAfterMs?: number; message?: string | null }
 export interface ClientSearch {
   available: boolean; written: string | null; revision: string | null; version: string;
   current: { id: string | null; official: string | null; resolution: ClientResolution | null } | null; items: ClientCandidate[];

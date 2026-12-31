@@ -4,7 +4,18 @@ Todos los cambios relevantes del frontend se documentan aquí. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa
 [Versionado Semántico](https://semver.org/lang/es/).
 
-## [2.9.2] - 2026-12-30
+## [2.10.0] - 2026-12-30
+
+### Añadido
+
+- Preparación incluye el paso «Identificar clientas». Junta las solicitudes sin ficha por nombre escrito y vendedora, permite asignar varias a la vez y vuelve a agrupar sin perder las fechas.
+- Al elegir clienta se ve su ciudad. Si no tiene ficha, se da de alta en Clientas y se regresa al mismo nombre.
+- «Cambiar clienta» en los grupos ya identificados.
+
+### Cambiado
+
+- Antes de imprimir etiquetas se avisa qué solicitudes quedarían sin etiqueta.
+- Las solicitudes capturadas a mano se cuentan aparte: siguen en los reportes, pero todavía no se les puede asignar ficha.
 
 ### Corregido
 
