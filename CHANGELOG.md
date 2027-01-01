@@ -4,6 +4,23 @@ Todos los cambios relevantes del frontend se documentan aquí. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa
 [Versionado Semántico](https://semver.org/lang/es/).
 
+## [2.11.0] - 2027-01-01
+
+### Añadido
+
+- Preparación incluye el paso «Identificar clientas». Junta las solicitudes sin ficha por nombre escrito y vendedora, permite asignar varias a la vez y vuelve a agrupar sin perder las fechas.
+- Al elegir clienta se ve su ciudad. Si no tiene ficha, se da de alta en Clientas y se regresa al mismo nombre.
+- «Cambiar clienta» en los grupos ya identificados.
+
+### Cambiado
+
+- Antes de imprimir etiquetas se avisa qué solicitudes quedarían sin etiqueta.
+- Las solicitudes capturadas a mano se cuentan aparte: siguen en los reportes, pero todavía no se les puede asignar ficha.
+
+### Corregido
+
+- Preparación solo genera etiquetas de clientas con ficha verificada y nombre oficial. Las demás solicitudes siguen en el reporte, marcadas para revisar.
+
 ## [2.10.1] - 2026-12-31
 
 - La tabla de pedidos muestra, ordena y filtra por la última alta entre los artículos presentes. Generar notas y bitácoras ya no cambia el corte. Las filas sin fecha identificable se excluyen de los rangos.

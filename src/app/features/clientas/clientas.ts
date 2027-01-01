@@ -231,7 +231,7 @@ export default class ClientasPage {
       if (editId) {
         const customer = this.customersService.getById(editId);
         if (customer) this.openEditDrawer(customer);
-      }
+      } else if (this.route.snapshot.queryParamMap.has("nueva")) this.openCreateDrawer();
     } catch (error: any) {
       this.error.set(error?.message || "No se pudieron cargar las clientas");
     } finally {
@@ -609,6 +609,13 @@ export default class ClientasPage {
       };
 
       await this.customersService.save(payload);
+      // Alta pedida desde Preparar: vuelve al mismo punto. El nombre viaja en el estado, no en la dirección.
+      const back = this.editingId() ? null : this.route.snapshot.queryParamMap.get("volver");
+      if (back && /^\/main\/ai\/[\w/?=&%.-]*$/.test(back)) {
+        this.drawerOpen.set(false);
+        await this.router.navigateByUrl(back, { state: { alta: `${firstName} ${lastName}` } });
+        return;
+      }
       this.success.set(this.editingId() ? "Clienta actualizada" : "Clienta creada");
       this.drawerOpen.set(false);
       this.advancedFormOpen.set(false);

@@ -105,9 +105,9 @@ export const LINES: Line[] = [
 // Synthetic directory answer: invented names, only the clients that match what was written.
 export const CLIENTS: ClientSearch = { available: true, written: 'Lupe', revision: 'rev-r9', version: '1', current: { id: null, official: null, resolution: 'ambiguous' },
   items: [
-    { id: 'cli_1', label: 'Guadalupe Rentería Soto', reason: 'diminutive_full', strong: false },
-    { id: 'cli_2', label: 'Lupita Arredondo', reason: 'diminutive', strong: false },
-    { id: 'cli_3', label: 'Guadalupe Islas', reason: 'diminutive', strong: false },
+    { id: 'cli_1', label: 'Guadalupe Rentería Soto', reason: 'diminutive_full', strong: false, place: 'Ciudad de ejemplo' },
+    { id: 'cli_2', label: 'Lupita Arredondo', reason: 'diminutive', strong: false, place: null },
+    { id: 'cli_3', label: 'Guadalupe Islas', reason: 'diminutive', strong: false, place: 'Pueblo de ejemplo' },
   ] };
 export const ALIASES: AliasProposals = { version: '1', items: [
   { id: 'alias_1', alias: 'Mafer', official: 'María Fernanda de la Garza Villaseñor', client_id: 'cli_mf', seller: { id: 'sel_a', name: 'Lupita' },
@@ -281,6 +281,10 @@ export function mockOpsApi(scenario: Scenario = 'data'): Partial<OpsApi> {
         { ...CLIENTS, items: text ? CLIENTS.items.filter(c => c.label.toLowerCase().includes(text)) : CLIENTS.items });
     },
     aliases: () => delay<AliasProposals>(empty ? { ...ALIASES, items: [] } : ALIASES),
+    identifyMany: (body: { client_id: string; items: { id: string }[] }) => delay({ client: { id: body.client_id,
+      official: CLIENTS.items.find(c => c.id === body.client_id)?.label ?? 'Clienta' }, done: body.items.length,
+      results: body.items.map(i => ({ id: i.id, status: 'done' as const })) }),
+    refreshClients: () => delay({ ok: true }),
     identifyClient: () => timer(400).pipe(map(() => ({ reviewId: 'identity-1' }))),
     decideAlias: write,
     photo: (s: string) => {

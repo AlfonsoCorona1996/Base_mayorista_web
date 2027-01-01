@@ -1,3 +1,13 @@
+@if (identifying()) {
+  <button type="button" class="btn ghost" (click)="back()">← Volver a preparar</button>
+  <p>Solicitudes del {{display(range().start)}} al {{display(range().end)}}</p>
+  <p role="status">{{loading() || message()}}</p>
+  @if (lines()) {
+    <bm-client-queue [groups]="names()" [target]="target()" [registered]="registered()" (open)="$event === null && target()?.identified ? back() : identify($event)"
+      (assigned)="assigned($event)" (stale)="refresh()" (skip)="next($event)" (register)="register()" (zoom)="gallery.set([$event])" />
+    @if (!pending() && !target()) { <button type="button" class="btn primary lg block" (click)="back()">Revisar grupos y etiquetas</button> }
+  } @else if (!loading()) { <button type="button" class="btn primary" (click)="load()">Cargar solicitudes</button> }
+} @else {
 <a class="btn ghost" routerLink="/main/ai/cierres">← Cierres</a>
 <section aria-label="Periodo de solicitudes">
   <h2>¿Qué vas a preparar?</h2>
@@ -19,23 +29,37 @@
 </section>
 @if (lines() && valid()) {
   <section aria-label="Resumen">
-    <h2>{{report().rows.length}} solicitudes · {{labels().length}} clientas identificadas</h2>
+    <h2>{{report().rows.length}} solicitudes · {{labels().length}} {{labels().length === 1 ? 'clienta identificada' : 'clientas identificadas'}}</h2>
     <p>Piloto de IA. Incluye pendientes y negadas. Imprimir no cierra pedidos ni mueve inventario.</p>
     @if (report().closed || report().undated) {
       <p>Fuera del reporte · {{report().closed}} cerradas del periodo y {{report().undated}} sin fecha en el historial.</p>
     }
-    @if (clients().length > labels().length) {
-      <p class="notice">{{clients().length - labels().length}} solicitudes por identificar. Se muestran por separado y sin etiqueta.</p>
+    @if (pending()) {
+      <p class="notice">{{pending()}} por identificar, en {{names().length}} {{names().length === 1 ? 'nombre' : 'nombres'}}. Sin ficha no hay etiqueta.</p>
+      <button type="button" class="btn primary lg block" [disabled]="exporting()" (click)="identify()">Identificar clientas</button>
     }
+    @if (manual()) { <p>{{manual()}} {{manual() === 1 ? 'capturada a mano no tiene' : 'capturadas a mano no tienen'}} ficha. {{manual() === 1 ? 'Sigue' : 'Siguen'}} en los reportes, sin etiqueta.</p> }
     @if (report().rows.length) {
       <div class="bar">
-        <button class="btn" [disabled]="exporting()" [attr.aria-pressed]="mode()==='client'" (click)="mode.set('client');reset()">Por clienta</button>
-        <button class="btn" [disabled]="exporting()" [attr.aria-pressed]="mode()==='product'" (click)="mode.set('product');reset()">Por prenda</button>
+        <button class="btn" [disabled]="exporting()" [attr.aria-pressed]="mode()==='client'" (click)="view('client')">Por clienta</button>
+        <button class="btn" [disabled]="exporting()" [attr.aria-pressed]="mode()==='product'" (click)="view('product')">Por prenda</button>
       </div>
       <div class="bar">
-        <button class="btn primary" [disabled]="exporting()" (click)="download(mode())">PDF por {{mode()==='client' ? 'clienta' : 'prenda'}}</button>
-        <button class="btn" [disabled]="exporting() || !labels().length" (click)="download('labels')">Etiquetas ({{labels().length}})</button>
+        <button class="btn" [disabled]="exporting()" (click)="download(mode())">PDF por {{mode()==='client' ? 'clienta' : 'prenda'}}</button>
+        <button class="btn" [class.primary]="!pending()" [disabled]="exporting() || !labels().length" (click)="labelsAsked()">Etiquetas ({{labels().length}})</button>
       </div>
+      @if (asking()) {
+        <div class="ask" role="alert" tabindex="-1">
+          <p><strong>{{pending() + manual()}} {{pending() + manual() === 1 ? 'solicitud no tendrá' : 'solicitudes no tendrán'}} etiqueta:</strong></p>
+          <ul>@for (g of names().slice(0,8); track g.key) { <li>{{g.written ? '«' + g.written + '»' : 'Sin nombre escrito'}} · {{g.seller ?? 'Vendedora sin identificar'}} ({{g.rows.length}})</li> }
+            @if (names().length > 8) { <li>Y {{names().length - 8}} nombres más</li> }
+            @if (manual()) { <li>Capturadas a mano ({{manual()}})</li> }</ul>
+          <div class="bar">
+            @if (pending()) { <button type="button" class="btn primary" (click)="identify()">Identificarlas</button> }
+            <button type="button" class="btn" (click)="download('labels')">Imprimir solo {{labels().length}}</button>
+          </div>
+        </div>
+      }
       <p>Los PDF incluyen todo el rango. Etiquetas de 60 × 40 mm, una por clienta identificada.</p>
       <input #search type="search" class="input" [value]="query()" (input)="query.set(search.value);limit.set(25)"
         aria-label="Buscar en pantalla" [placeholder]="mode()==='client' ? 'Buscar clienta' : 'Buscar prenda'">
@@ -49,7 +73,14 @@
             @if (mode()==='client') { · {{g.label ? '#' + g.ref : 'Revisar clienta'}} }
           </p>
         </div>
-        @if (g.label) { <button class="btn" [disabled]="exporting()" (click)="download('labels',g)" [attr.aria-label]="'Imprimir etiqueta de '+g.title">Etiqueta</button> }
+        <div class="acts">
+          @if (g.label) {
+            <button class="btn" [disabled]="exporting()" (click)="identify(g.rows[0].id)" [attr.aria-label]="'Cambiar clienta de '+g.title">Cambiar clienta</button>
+            <button class="btn" [disabled]="exporting()" (click)="download('labels',g)" [attr.aria-label]="'Imprimir etiqueta de '+g.title">Etiqueta</button>
+          } @else if (mode()==='client' && g.rows[0].line.origin === 'whatsapp') {
+            <button class="btn" [disabled]="exporting()" (click)="identify(g.rows[0].id)" [attr.aria-label]="'Identificar a '+g.title">Identificar</button>
+          }
+        </div>
       </header>
       @for (r of g.rows; track r.id; let i = $index) {
         @if (mode()==='client' && (!i || g.rows[i-1].supplier !== r.supplier)) { <h3>{{r.supplier}}</h3> }
@@ -66,5 +97,6 @@
     </article>
   } @empty { @if (query()) { <p>Sin coincidencias en este periodo.</p> } }
   @if (limit() < visible().length) { <button class="btn block" (click)="limit.set(limit()+25)">Mostrar más</button> }
+}
 }
 @if (gallery(); as photos) { <bm-gallery [photos]="photos" (closed)="gallery.set(null)"/> }
