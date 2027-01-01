@@ -11,7 +11,8 @@ import { CategoriesService, Category } from "../../core/categories.service";
 import { SuppliersService } from "../../core/suppliers.service";
 import { doc, getDoc } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
-import { FIRESTORE, STORAGE } from "../../core/firebase.providers";
+import { FIRESTORE } from "../../core/firebase.providers";
+import { STORAGE } from "../../core/firebase-storage";
 import type {
   ItemPricesV3,
   NormalizedItemV3,

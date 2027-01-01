@@ -1,3 +1,4 @@
+import { BusinessScopeService } from "./business-scope.service";
 import { TestBed } from "@angular/core/testing";
 import { RoutesService } from "./routes.service";
 
@@ -7,6 +8,7 @@ describe("RoutesService.loadFromFirestore (R5)", () => {
   let fetchRoutes: jasmine.Spy<() => Promise<void>>;
 
   beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [{ provide: BusinessScopeService, useValue: { readSession: () => "demo" } }] });
     service = TestBed.inject(RoutesService);
     fetchRoutes = spyOn(service as unknown as { fetchRoutes(): Promise<void> }, "fetchRoutes");
   });

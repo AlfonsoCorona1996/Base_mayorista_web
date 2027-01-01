@@ -1,3 +1,4 @@
+import { supplierReceiptBlocked } from "./order-closure";
 import { Injectable, computed, inject, signal } from "@angular/core";
 import { FIRESTORE } from "./firebase.providers";
 import { BusinessScopeService } from "./business-scope.service";
@@ -128,7 +129,7 @@ export interface ReserveStockInput {
   orderId: string;
   orderItemId: string;
   idempotencyKey: string;
-  /** Origen de la asignación (FIX 03B-1). Solo descriptivo; no cambia cantidades. */
+  /** Las reservas de proveedor verifican el pedido antes de modificar existencias. */
   allocation?: AllocationMeta;
 }
 
@@ -455,6 +456,16 @@ export class InventoryService {
     await this.reloadAfterMutation();
   }
 
+  /** La entrada y la reserva se confirman después de leer la línea de proveedor.
+   * Volver a comprobar el pedido dentro de la transacción que mueve existencias. */
+  private async checkLinkedReceipt(tx: Transaction, orderId: string, allocation?: AllocationMeta): Promise<void> {
+    if (allocation?.source !== "supplier_receipt") return;
+    const order = await tx.get(doc(FIRESTORE, "orders", orderId));
+    if (!order.exists() || supplierReceiptBlocked(order.data())) {
+      throw new Error("El pedido ya no admite recepción de mercancía.");
+    }
+  }
+
   async reserveStock(input: ReserveStockInput, options: InventoryMutationOptions = {}): Promise<void> {
     const inventoryId = (input.sku || "").trim();
     if (!inventoryId) throw new Error("sku requerido para reservar");
@@ -469,6 +480,7 @@ export class InventoryService {
       if (!snap.exists()) throw new Error(`Inventario no encontrado para sku ${inventoryId}`);
       const row = this.normalizeItem(snap.data() as Partial<InventoryItem>, snap.id);
       if (row.idempotency_keys?.[idKey]) return;
+      await this.checkLinkedReceipt(tx, input.orderId, input.allocation);
 
       const onHand = this.toSafeQty(row.on_hand_qty);
       const reserved = this.toSafeQty(row.reserved_qty ?? 0);
@@ -655,6 +667,7 @@ export class InventoryService {
       const applyInbound = !idMap[idKey] && qty > 0;
       const applyReserve = !!reserve && !!reserveKey && !idMap[reserveKey];
       if (existing && !applyInbound && !applyReserve) return;
+      if (reserve) await this.checkLinkedReceipt(tx, reserve.orderId, reserve.allocation);
 
       const businessId = existing?.business_id || normalizeBusinessId(input.business_id || this.businessScope.writeBusinessId());
       const onHand = (existing ? this.toSafeQty(existing.on_hand_qty) : 0) + (applyInbound ? qty : 0);

@@ -54,7 +54,7 @@ test("ocultar la pestaña no termina el registro, salir sí", () => {
 });
 
 test("las marcas finales son estables, acotadas y no guardan el contenido de los errores", () => {
-  for (const end of ["update_reload", "ready", "navigation_error", "bootstrap_error", "data_error"]) {
+  for (const end of ["retry", "ready", "navigation_error", "bootstrap_error", "data_error"]) {
     const store = new Map();
     const tab = openTab(store, "/main/pedidos/privado");
     tab.window.dispatchEvent(Object.assign(new Event("error"), { message: "privado" }));

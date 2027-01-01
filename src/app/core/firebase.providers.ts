@@ -6,7 +6,6 @@ import {
   persistentLocalCache,
   persistentMultipleTabManager,
 } from "firebase/firestore";
-import { getStorage } from "firebase/storage";
 import { environment } from "../../environments/environment";
 
 export const FIREBASE_APP = initializeApp(environment.firebase);
@@ -29,8 +28,6 @@ export const FIRESTORE = initializeFirestore(FIREBASE_APP, {
   }),
   experimentalAutoDetectLongPolling: true,
 });
-
-export const STORAGE = getStorage(FIREBASE_APP);
 
 export function provideFirebaseCore(): EnvironmentProviders {
   return makeEnvironmentProviders([]);

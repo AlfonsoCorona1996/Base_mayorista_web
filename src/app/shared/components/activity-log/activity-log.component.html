@@ -1,80 +1,148 @@
-﻿<div class="activity-log">
-  <div class="activity-log__header">
-    <h2>Bitacora</h2>
-
-    <div class="activity-log__tools" role="search">
-      <input
-        class="activity-log__search"
-        type="search"
-        placeholder="Buscar por producto, pedido o usuario"
-        [value]="searchQuery()"
-        (input)="onSearchChange($any($event.target).value)"
-      />
-      <div class="activity-log__filters" role="tablist" aria-label="Filtros de bitacora">
-        @for (filter of filters; track filter.id) {
-          <button
-            type="button"
-            class="activity-log__chip"
-            [class.is-active]="selectedCategory() === filter.id"
-            (click)="setCategory(filter.id)"
-          >
-            {{ filter.label }}
-          </button>
-        }
-      </div>
-    </div>
-  </div>
-
-  @if (groupedVisibleEvents().length === 0) {
-    <div class="activity-log__empty">Sin eventos para mostrar.</div>
-  } @else {
-    @for (group of groupedVisibleEvents(); track group.label) {
-      <h3 class="activity-log__day">{{ group.label }}</h3>
-      <ol class="activity-log__list">
-        @for (event of group.items; track event.id; let isLast = $last) {
-          <li class="activity-log__row" [class.is-last]="isLast">
-            <div class="activity-log__rail" [class.is-last]="isLast">
-              <span class="activity-log__bubble" [class]="'tone-' + event.tone" aria-hidden="true">{{ event.icon }}</span>
-              <span class="activity-log__line" aria-hidden="true"></span>
-            </div>
-            <article class="activity-log__content">
-              <div class="activity-log__top">
-                <p class="activity-log__relative">{{ event.relativeTime }}</p>
-                @if (event.badge) {
-                  <span class="activity-log__badge" [class]="'tone-' + event.tone">{{ event.badge }}</span>
-                }
-              </div>
-              <p class="activity-log__absolute">{{ event.absoluteTime }}</p>
-              <p class="activity-log__title">{{ event.title }}</p>
-              <p class="activity-log__summary">{{ event.summary }}</p>
-              <p class="activity-log__actor">{{ event.userLabel }}</p>
-
-              @if (hasMetaDetails(event)) {
-                <button type="button" class="activity-log__details-toggle" (click)="toggleDetails(event.id)">
-                  {{ isExpanded(event.id) ? "Ocultar detalles" : "Ver detalles" }}
-                </button>
-                @if (isExpanded(event.id)) {
-                  <div class="activity-log__meta-box">
-                    @for (entry of detailEntries(event); track entry.key) {
-                      <div class="activity-log__meta-row">
-                        <span class="activity-log__meta-key">{{ entry.key }}</span>
-                        <span class="activity-log__meta-value">{{ entry.value }}</span>
-                      </div>
-                    }
-                  </div>
-                }
-              }
-            </article>
-          </li>
-        }
-      </ol>
+<header>
+  <h2>Bitácora del pedido</h2>
+  <button
+    type="button"
+    (click)="refreshRequested.emit()"
+    [disabled]="loading()"
+    aria-label="Actualizar movimientos"
+  >
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2-5M18 2v5h-5" /></svg>
+  </button>
+</header>
+<div class="tabs">
+  <button type="button" [attr.aria-pressed]="!review()" (click)="review.set(false)">Historial</button>
+  <button type="button" [attr.aria-pressed]="review()" (click)="review.set(true)">
+    Por revisar · {{ incidentRead() === "ready" ? issues().length : "…" }}
+  </button>
+</div>
+@if (review()) {
+  <h3>Incidencias abiertas y ajustes pendientes</h3>
+  @if (incidentRead() === "failed") {
+    <p role="alert">No se pudieron actualizar las incidencias. Usa Actualizar para volver a consultar.</p>
+  } @else if (incidentRead() === "loading") {
+    <p role="status">Consultando incidencias…</p>
+  }
+  @for (issue of issues(); track $index) {
+    <p class="issue">{{ issue }}</p>
+  } @empty {
+    @if (incidentRead() === "ready") {
+      <p>No hay incidencias abiertas ni ajustes pendientes registrados.</p>
     }
   }
-
-  @if (canShowMoreLocal() || canRequestMoreRemote() || loading()) {
-    <button type="button" class="activity-log__load-more" [disabled]="loading()" (click)="onLoadMore()">
-      {{ loading() ? "Cargando..." : "Mostrar más" }}
-    </button>
+} @else {
+  <div class="tools">
+    <input
+      aria-label="Buscar en movimientos cargados"
+      type="search"
+      placeholder="Producto o persona"
+      [value]="query()"
+      (input)="query.set($any($event.target).value)"
+    />
+    <button type="button" [attr.aria-expanded]="filters()" (click)="filters.set(!filters())">Filtros</button>
+  </div>
+  @if (filters()) {
+    <div class="filters">
+      <label
+        >Tipo<select [value]="category()" (change)="category.set($any($event.target).value)">
+          <option value="">Todos</option>
+          @for (c of categories; track c) {
+            <option [value]="c">{{ c }}</option>
+          }
+        </select></label
+      >
+      <label
+        >Fecha en México<input type="date" [value]="day()" (change)="day.set($any($event.target).value)"
+      /></label>
+      <label
+        >Producto<select [value]="product()" (change)="product.set($any($event.target).value)">
+          <option value="">Todos los productos</option>
+          @for (p of products(); track p.id) {
+            <option [value]="p.id">{{ p.name }}</option>
+          }
+        </select></label
+      >
+    </div>
   }
-</div>
-
+  @if (filtered()) {
+    <button class="clear" type="button" (click)="reset()">Quitar filtros</button>
+  }
+  @if (hasMore() && filtered()) {
+    <p>La búsqueda abarca los movimientos cargados. Carga más para ampliar los resultados.</p>
+  }
+  @for (group of groups(); track group.day) {
+    <h3>
+      {{ group.label }} <span>{{ group.rows.length }}</span>
+    </h3>
+    @for (row of group.rows; track row.id) {
+      <details>
+        <summary>
+          <span class="icon" [attr.data-kind]="row.category">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              @switch (row.category) {
+                @case ('Pagos') {
+                  <path d="M3 5h18v14H3zM3 10h18M7 15h4" />
+                }
+                @case ('Incidencias') {
+                  <path d="M12 3 2 21h20L12 3zM12 9v5m0 3v.2" />
+                }
+                @case ('Entrega') {
+                  <path d="M3 12l6 6L21 6" />
+                }
+                @case ('Devoluciones') {
+                  <path d="M10 5 4 11l6 6M4 11h10q6 0 6 8" />
+                }
+                @case ('Estados') {
+                  <path d="M4 8h16l-4-4m4 12H4l4 4" />
+                }
+                @case ('Sistema') {
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 7v5l4 2" />
+                }
+                @default {
+                  <path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M8 5l9 5" />
+                }
+              }
+            </svg>
+          </span>
+          <span class="copy"
+            ><strong>{{ row.title }}</strong>
+            @if (row.summary) {
+              <span>{{ row.summary }}</span>
+            }
+            <small>{{ row.actor }} · {{ row.time }}</small>
+          </span>
+          <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+        </summary>
+        <div class="extra">
+          {{ row.category }} · {{ group.label }} · {{ row.time }}
+          @for (line of row.details; track $index) {
+            <div>{{ line }}</div>
+          }
+          @if (row.itemId && row.name) {
+            <button class="clear" type="button" (click)="product.set(row.itemId)">
+              Ver historial de este producto
+            </button>
+          }
+        </div>
+      </details>
+    }
+  } @empty {
+    @if (!loading() && !failed()) {
+      <p>
+        {{
+          filtered()
+            ? 'Sin coincidencias en los movimientos cargados.'
+            : 'Este pedido aún no tiene movimientos.'
+        }}
+      </p>
+    }
+  }
+  @if (failed()) {
+    <p role="alert">No se pudo consultar la bitácora.</p>
+    <button type="button" (click)="loadMoreRequested.emit()">Reintentar</button>
+  } @else if (loading()) {
+    <p role="status">Cargando movimientos…</p>
+  } @else if (hasMore()) {
+    <button class="more" type="button" (click)="loadMoreRequested.emit()">Cargar más movimientos</button>
+  }
+}

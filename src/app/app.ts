@@ -1,9 +1,11 @@
 import { markBoot } from "./core/boot-trace";
+import { exhaustMap, fromEvent, throttleTime } from 'rxjs';
+import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { Component, signal, ChangeDetectionStrategy, inject } from '@angular/core';
 import { NavigationCancel, NavigationCancellationCode, NavigationEnd, NavigationError, Router, RouterOutlet } from '@angular/router';
-import { SwUpdate, VersionReadyEvent } from '@angular/service-worker';
+import { SwUpdate } from '@angular/service-worker';
 import { filter, take } from 'rxjs';
-import { firebaseSmokeTest } from "./core/firebase.smoketest";
+import { PerfMetricsService } from "./core/perf-metrics.service";
 import { initFirestoreConnectivityResume } from "./core/firestore-connectivity";
 import { bootedOnLightweightPublicPath } from "./core/public-landing";
 
@@ -22,69 +24,54 @@ export class App {
   constructor() {
     markBoot("angular");
     if (!bootedOnLightweightPublicPath()) {
-      firebaseSmokeTest();
       initFirestoreConnectivityResume();
     }
+    const perf = inject(PerfMetricsService);
+    const bootStart = perf.now();
     this.setupServiceWorkerUpdates();
     this.router.events
       .pipe(
         filter((event): event is NavigationEnd | NavigationCancel | NavigationError =>
-          event instanceof NavigationEnd || event instanceof NavigationCancel || event instanceof NavigationError),
+          event instanceof NavigationEnd || event instanceof NavigationError ||
+          (event instanceof NavigationCancel && event.code !== NavigationCancellationCode.Redirect &&
+            event.code !== NavigationCancellationCode.SupersededByNewNavigation)),
         take(1),
       )
-      .subscribe(() => this.dismissBootSkeleton());
-
-    // El registro sigue las redirecciones sin cambiar cuándo se retira el esqueleto.
-    this.router.events.pipe(
-      filter(event => event instanceof NavigationEnd || event instanceof NavigationError ||
-        (event instanceof NavigationCancel && event.code !== NavigationCancellationCode.Redirect &&
-          event.code !== NavigationCancellationCode.SupersededByNewNavigation)),
-      take(1),
-    ).subscribe(event => {
-      if (event instanceof NavigationEnd) {
-        markBoot("navigation");
-        if (!/^\/main\/dashboard\/?(?:[?#;]|$)/.test(event.urlAfterRedirects)) markBoot("ready");
-      } else markBoot("navigation_error");
-    });
+      .subscribe(event => {
+        if (event instanceof NavigationEnd) {
+          markBoot("navigation");
+          this.dismissBootSkeleton();
+          if (!/^\/main\/dashboard\/?(?:[?#;]|$)/.test(event.urlAfterRedirects)) markBoot("ready");
+        } else {
+          markBoot("navigation_error");
+          const notice = document.getElementById("boot-recovery");
+          if (notice) {
+            notice.hidden = false;
+            const message = notice.querySelector("p");
+            if (message) message.textContent = "No se pudo abrir la página. Comprueba tu conexión e inténtalo de nuevo.";
+          }
+        }
+        perf.record("boot_navigation_ms", bootStart, { result: event instanceof NavigationEnd ? "success" : "error" });
+      });
   }
   protected readonly title = signal('admin-web');
 
-  /**
-   * Aplica una nueva versión publicada del sitio sin interrumpir a alguien a
-   * media tarea: si la pestaña ya está oculta cuando llega la actualización
-   * (o la siguiente vez que se oculta), recarga ahí; nunca mientras está
-   * visible. Así se evita quedarse corriendo un bundle viejo por minutos u
-   * horas en una sesión de mobile que no se cierra, que es lo que deja rutas
-   * "colgadas" cargando para siempre tras un deploy.
-   */
+  /** Una actualización queda lista para la siguiente navegación de documento.
+   * Al cambiar a WhatsApp o a otra pestaña se conserva el formulario en curso. */
   private setupServiceWorkerUpdates(): void {
-    if (!this.swUpdate?.isEnabled) return;
-
-    const reloadForUpdate = () => {
-      markBoot("update_reload");
-      document.location.reload();
-    };
-    let updateReady = false;
-
-    this.swUpdate.versionUpdates
-      .pipe(filter((event): event is VersionReadyEvent => event.type === 'VERSION_READY'))
-      .subscribe(() => {
-        updateReady = true;
-        if (document.visibilityState === 'hidden') reloadForUpdate();
-      });
-
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') {
-        if (updateReady) reloadForUpdate();
-        return;
-      }
-      this.swUpdate?.checkForUpdate().catch(() => undefined);
-    });
+    const updates = this.swUpdate;
+    if (!updates?.isEnabled || typeof document === "undefined") return;
+    fromEvent(document, "visibilitychange").pipe(
+      filter(() => document.visibilityState === "visible"),
+      throttleTime(60_000),
+      exhaustMap(() => updates.checkForUpdate().catch(() => false)),
+      takeUntilDestroyed(),
+    ).subscribe();
   }
 
-  /** Retira la pantalla de arranque estática (ver index.html) una vez que la
-   * primera navegación real terminó, sin importar si fue con éxito o no. */
+  /** Retira el esqueleto al completar la navegación, incluidas las redirecciones. */
   private dismissBootSkeleton(): void {
+    document.getElementById('boot-recovery')?.remove();
     const el = document.getElementById('app-shell-skeleton');
     if (!el) return;
     el.classList.add('is-leaving');

@@ -1,9 +1,10 @@
-// Run via npx tsx scripts/verify-historical-basis-2026.mjs
+// Run via node scripts/verify-historical-basis-2026.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {calculateOrderFinancials as financials} from '../src/app/core/order-financials.ts';
-import {auditOrder as audit} from '../src/app/core/profit-audit.ts';
-import {isTrulyClosed} from '../src/app/core/order-closure.ts';
+import { require as loadTS } from 'tsx/cjs/api';
+const { calculateOrderFinancials: financials } = loadTS('../src/app/core/order-financials.ts', import.meta.url);
+const { auditOrder: audit } = loadTS('../src/app/core/profit-audit.ts', import.meta.url);
+const { isTrulyClosed } = loadTS('../src/app/core/order-closure.ts', import.meta.url);
 import {simulatePaidOrders} from './year-end-reset-v2.mjs';
 const now='2026-12-28T19:25:44.167Z';
 const item={quantity:1,price_clienta:100,price_cost:60};

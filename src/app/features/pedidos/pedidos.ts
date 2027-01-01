@@ -1,4 +1,5 @@
 ﻿import { AfterViewInit, Component, ElementRef, OnDestroy, OnInit, QueryList, ViewChildren, computed, inject, signal, effect, ChangeDetectionStrategy, DestroyRef, HostListener, afterEveryRender, untracked, viewChild } from "@angular/core";
+import { scheduleDetailWarmup } from "./detail-warmup";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { CurrencyPipe, DatePipe, NgClass } from "@angular/common";
 import { FormsModule } from "@angular/forms";
@@ -15,14 +16,14 @@ import { ActionChecklist, PrimaryAction, getActionChecklist, getPrimaryAction } 
 import { resolveSalesNoteDiscountPct, SalesNoteRenderRow, SalesNoteRenderService, salesNoteOrderDate } from "./sales-note-render.service";
 import { BusinessScopeService } from "../../core/business-scope.service";
 import { BusinessId, normalizeBusinessId } from "../../core/rbac.constants";
-import { STORAGE } from "../../core/firebase.providers";
+import { STORAGE } from "../../core/firebase-storage";
 import { calculateOrderFinancials, netItemQty } from "../../core/order-financials";
 import { CustomerFollowupsService } from "../../core/customer-followups.service";
 import { Shipment, ShipmentBusinessSummary, ShipmentItem, ShipmentsService } from "../../core/shipments.service";
 import { AuthzService } from "../../core/authz.service";
 import { DispatchOrderRow, RouteRunsService } from "../../services/route-runs.service";
 import { canMarkOrderAsPaidFromTable } from "./order-table-bulk-actions";
-import { hasDeliveryEvidence, isAtOrAfterDelivery, isTrulyClosed } from "../../core/order-closure";
+import { hasDeliveryEvidence, isAtOrAfterDelivery, isTrulyClosed, supplierReceiptBlocked } from "../../core/order-closure";
 import { deliveryInventoryOpen } from "../../core/delivery-inventory";
 import { PerfMetricsService } from "../../core/perf-metrics.service";
 import { CustomerPickerComponent, CustomerPickerOption } from "./customer-picker/customer-picker.component";
@@ -571,8 +572,9 @@ export default class PedidosPage implements OnInit, AfterViewInit, OnDestroy {
       let vb: string | number = "";
       switch (col) {
         case "updated_at":
-          va = a.updated_at || "";
-          vb = b.updated_at || "";
+          va = this.lastItemAddedAt(a) ?? "";
+          vb = this.lastItemAddedAt(b) ?? "";
+          if (!va || !vb) return Number(!va) - Number(!vb);
           break;
         case "created_at":
           va = a.created_at || "";
@@ -673,7 +675,7 @@ export default class PedidosPage implements OnInit, AfterViewInit, OnDestroy {
   );
 
   tableMarkReceivedEligibleRows = computed(() =>
-    this.tableSelectedRows().filter((order) => this.canMarkAsReceivedFromBulk(order.status))
+    this.tableSelectedRows().filter((order) => this.canMarkAsReceivedFromBulk(order))
   );
 
   tableMarkReadyForRouteEligibleRows = computed(() =>
@@ -1312,7 +1314,7 @@ export default class PedidosPage implements OnInit, AfterViewInit, OnDestroy {
       } else if (action === "mark_recibido") {
         for (const order of selectedRows) {
           this.tableBulkCurrentItem.set(`Procesando ${this.tableBulkOrderLabel(order)}`);
-          if (!this.canMarkAsReceivedFromBulk(order.status)) {
+          if (!this.canMarkAsReceivedFromBulk(order)) {
             skipped += 1;
             this.recordTableBulkOrder(order, "skipped", "El estado actual del pedido no permite marcarlo como recibido.");
             continue;
@@ -1515,8 +1517,8 @@ export default class PedidosPage implements OnInit, AfterViewInit, OnDestroy {
     return this.tableRows().map((order) => order.order_id);
   }
 
-  private canMarkAsReceivedFromBulk(status: string): boolean {
-    return ["borrador", "en_transito"].includes(status);
+  private canMarkAsReceivedFromBulk(order: Order): boolean {
+    return !supplierReceiptBlocked(order) && ["borrador", "en_transito"].includes(order.status);
   }
 
   private canMarkDeliveredFromBulk(order: Order): boolean {
@@ -2090,6 +2092,7 @@ export default class PedidosPage implements OnInit, AfterViewInit, OnDestroy {
     return [...new Set(value.filter((item): item is string => typeof item === "string"))];
   }
 
+  private cancelDetailWarmup?: () => void;
   async ngOnInit() {
     const pageStartedAt = this.perf.now();
     this.restoreUiStateSnapshot();
@@ -2099,13 +2102,14 @@ export default class PedidosPage implements OnInit, AfterViewInit, OnDestroy {
         // Pedidos solo necesita clientas básicas: el historial de saldo a favor no
         // participa en nombres, buscador ni ruta, así que no se espera aquí.
         this.loadCustomersForSearch(pageStartedAt),
-        this.routes.loadFromFirestore().catch(() => null),
+        this.routes.loadFromFirestore({ reuseRecent: true }).catch(() => null),
         // Pedidos no lee la lista de seguimientos: solo crea o completa recordatorios
         // de cobro, que hacen sus propias lecturas. Clientas y la ficha la cargan al entrar.
       ]);
       // Si ya se salió de la pantalla no se abre un listener nuevo sin dueño.
       if (this.destroyed) return;
-      this.shipments.watch();
+      this.shipments.watch(this.destroyRef);
+      this.cancelDetailWarmup = scheduleDetailWarmup();
     } catch (error: any) {
       this.error.set(error?.message || "No se pudieron cargar pedidos");
     }
@@ -2142,7 +2146,7 @@ export default class PedidosPage implements OnInit, AfterViewInit, OnDestroy {
       });
     }
     try {
-      await this.customers.loadCustomers();
+      await this.customers.loadCustomers({ reuseRecent: true });
       if (!hadData) {
         this.perf.record("customer_search_ready_ms", pageStartedAt, {
           result: "success",
@@ -2203,6 +2207,7 @@ export default class PedidosPage implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.cancelDetailWarmup?.();
     this.destroyed = true;
     if (this.columnsFrame) cancelAnimationFrame(this.columnsFrame);
     this.pillsResizeObserver?.disconnect();
@@ -2698,9 +2703,28 @@ export default class PedidosPage implements OnInit, AfterViewInit, OnDestroy {
     return text.compact.includes(compactTerm);
   }
 
+  private readonly lastItemCache = new WeakMap<Order, string | null>();
+
+  // El alta de un renglón genera item-${Date.now()} en PedidoDetalle y OrdersService.
+  // El identificador se conserva al editar, cobrar o imprimir. Nunca inferir el alta
+  // desde updated_at o created_at del pedido, que puede haber empezado vacío.
+  lastItemAddedAt(order: Order): string | null {
+    if (this.lastItemCache.has(order)) return this.lastItemCache.get(order) ?? null;
+    let latest = 0;
+    for (const item of order.items ?? []) {
+      const id = /^item-(\d{13})$/.exec(item?.item_id ?? "");
+      const late = Date.parse(item?.late_addition_added_at ?? "");
+      const stamp = Number.isFinite(late) ? late : Number(id?.[1] ?? 0);
+      if (stamp > latest) latest = stamp;
+    }
+    const value = latest ? new Date(latest).toISOString() : null;
+    this.lastItemCache.set(order, value);
+    return value;
+  }
+
   private updatedDateKey(order: Order): string | null {
     if (this.updatedDateKeyCache.has(order)) return this.updatedDateKeyCache.get(order) ?? null;
-    const key = this.toLocalDateInputValueFromString(order.updated_at);
+    const key = this.toLocalDateInputValueFromString(this.lastItemAddedAt(order));
     this.updatedDateKeyCache.set(order, key);
     return key;
   }

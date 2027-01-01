@@ -4,7 +4,7 @@ Todos los cambios relevantes del frontend se documentan aquí. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa
 [Versionado Semántico](https://semver.org/lang/es/).
 
-## [2.10.0] - 2026-12-30
+## [2.11.0] - 2027-01-01
 
 ### Añadido
 
@@ -20,6 +20,17 @@ Todos los cambios relevantes del frontend se documentan aquí. El formato sigue
 ### Corregido
 
 - Preparación solo genera etiquetas de clientas con ficha verificada y nombre oficial. Las demás solicitudes siguen en el reporte, marcadas para revisar.
+
+## [2.10.1] - 2026-12-31
+
+- La tabla de pedidos muestra, ordena y filtra por la última alta entre los artículos presentes. Generar notas y bitácoras ya no cambia el corte. Las filas sin fecha identificable se excluyen de los rangos.
+
+## [2.10.0] - 2026-12-31
+
+- Detalle del pedido con bitácora por día, filtros, revisión de incidencias y estado de cierre.
+- Protección de entregas y reservas ante recepciones tardías. Ajustes al editor móvil y a la carga del catálogo.
+- Inicio con consultas acotadas, reintento y diagnóstico. Se conserva el formulario al cambiar de pestaña y la nueva versión se aplica en la próxima apertura.
+- Antes de publicar, comprobar el índice de pedidos por business_id y status. Ver docs/consolidacion-2.10.0.md.
 
 ## [2.9.1] - 2026-12-29
 

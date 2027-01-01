@@ -1,4 +1,5 @@
-import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, computed, effect, inject, signal, ChangeDetectionStrategy, DestroyRef } from "@angular/core";
+import { canCloseBySettlement, isTrulyClosed, isFullySettled } from "../../core/order-closure";
+import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, viewChild, computed, effect, inject, signal, ChangeDetectionStrategy, DestroyRef } from "@angular/core";
 import { DatePipe, DecimalPipe, NgStyle, UpperCasePipe } from "@angular/common";
 import { HttpErrorResponse } from "@angular/common/http";
 import { FormsModule } from "@angular/forms";
@@ -40,7 +41,8 @@ import { BusinessId, normalizeBusinessId } from "../../core/rbac.constants";
 import { BarcodeProductLookupService, BarcodeProductMatch } from "../../core/barcode-product-lookup.service";
 import { PhysicalBarcodeMode, PhysicalBarcodeScannerService } from "../../core/physical-barcode-scanner.service";
 import { ApiError, UserAdminApiService } from "../../services/user-admin-api.service";
-import { FIRESTORE, STORAGE } from "../../core/firebase.providers";
+import { FIRESTORE } from "../../core/firebase.providers";
+import { STORAGE } from "../../core/firebase-storage";
 import { ActivityLogComponent } from "../../shared/components/activity-log/activity-log.component";
 import { ClientaDiscountPanelComponent } from "../../shared/components/clienta-discount-panel/clienta-discount-panel.component";
 import { OrderPromotionComponent } from "./order-promotion.component";
@@ -61,7 +63,7 @@ import { CustomerFollowupsService } from "../../core/customer-followups.service"
 import { ShipmentBusinessSummary, ShipmentItem, ShipmentsService } from "../../core/shipments.service";
 import { OperationalExpenseReport, OperationalExpenseReportsService } from "../../core/operational-expense-reports.service";
 import { PerfMetricsService, firebaseErrorCode } from "../../core/perf-metrics.service";
-import { hasDeliveryEvidence } from "../../core/order-closure";
+import { hasDeliveryEvidence, supplierReceiptBlocked } from "../../core/order-closure";
 import { deliveryInventoryOpen, planPackageDelivery } from "../../core/delivery-inventory";
 
 type SecondaryDependency =
@@ -320,7 +322,7 @@ const CATALOG_QUERY_SYNONYMS: Record<string, string[]> = {
     ImageZoomViewerComponent,
   ],
   templateUrl: "./pedido-detalle.html",
-  styleUrls: ["./pedido-detalle.css", "./pedido-detalle-fix03.css"],
+  styleUrls: ["./pedido-detalle.css", "./pedido-detalle-fix03.css", "./pedido-editor-viewport.css"],
 })
 export default class PedidoDetallePage implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
@@ -380,7 +382,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
   };
   private readonly onVisibilityChange = () => {
     if (document.visibilityState !== "visible") return;
-    void this.refreshAddItemSources({ force: true, onlyWhenModalOpen: true });
+    void this.refreshAddItemSources({ onlyWhenModalOpen: true });
   };
   private readonly onWindowFocus = () => {
     void this.refreshAddItemSources({ onlyWhenModalOpen: true });
@@ -459,6 +461,28 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
   lateAddNoteValue = signal("");
   lateAddNoteError = signal<string | null>(null);
   showStickyFooter = signal(false);
+  private readonly orderBar = viewChild<ElementRef<HTMLElement>>("orderBar");
+  private readonly measureOrderBar = effect((onCleanup) => {
+    const bar = this.orderBar()?.nativeElement;
+    const page = bar?.closest<HTMLElement>(".page");
+    if (!bar || !page || typeof ResizeObserver === "undefined") return;
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const height = bar.offsetHeight + "px";
+        if (page.style.getPropertyValue("--order-bar-height") !== height) {
+          page.style.setProperty("--order-bar-height", height);
+        }
+      });
+    });
+    observer.observe(bar, { box: "border-box" });
+    onCleanup(() => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      page.style.removeProperty("--order-bar-height");
+    });
+  });
   showStickyHeader = signal(false);
   productStockFilter = signal<"all" | "out_of_stock" | "confirmed" | "pending">("all");
   showStockFab = signal(false);
@@ -583,7 +607,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     if (keyboardSheetOpen) this.overlayViewport.open();
     else this.overlayViewport.close();
   });
-  private readonly overlayViewportVarsEffect = effect(() => {
+  private readonly overlayViewportVarsEffect = effect((onCleanup) => {
     const top = this.overlayViewport.top();
     const height = this.overlayViewport.height();
     if (typeof document === "undefined") return;
@@ -595,6 +619,22 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     }
     root.setProperty("--add-item-vv-top", `${top}px`);
     root.setProperty("--add-item-vv-height", `${height}px`);
+    // Safari puede enfocar el campo antes de terminar de desplazar el teclado.
+    const field = document.activeElement;
+    if (!(field instanceof HTMLElement) || !field.closest(".product-editor-backdrop .sheet-body")) return;
+    const frame = requestAnimationFrame(() => {
+      if (!field.isConnected || field !== document.activeElement) return;
+      const sheet = field.closest<HTMLElement>(".sheet-add-item-ios");
+      const body = field.closest<HTMLElement>(".sheet-body");
+      if (!sheet || !body) return;
+      const scroller = getComputedStyle(sheet).overflowY === "auto" ? sheet : body;
+      const area = scroller.getBoundingClientRect();
+      const rect = field.getBoundingClientRect();
+      if (rect.bottom > area.bottom - 6 || rect.top < area.top + 6) {
+        scroller.scrollTop += (rect.top + rect.bottom - area.top - area.bottom) / 2;
+      }
+    });
+    onCleanup(() => cancelAnimationFrame(frame));
   });
   /** Cualquier hoja, diálogo o visor abierto: la barra fija del pedido no compite con ellos. */
   readonly overlayOpen = computed(() =>
@@ -953,62 +993,124 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     this.catalogLocalSearchActive()
     && this.compactSearchText(this.newItemSearch()) !== this.compactSearchText(this.catalogSearchTerm()),
   );
-  /** Texto normalizado por publicación, calculado una vez por carga del catálogo. */
-  private catalogSearchIndex = computed(() => this.catalogRows().map((doc) => {
-    const listing: any = doc.listing || { items: [] };
-    const title = this.compactSearchText(listing.title || "");
-    const cat = this.compactSearchText(listing.category_hint || "");
-    const docBlob = this.compactSearchText([title, cat, ...this.getListingSemanticValues(listing)].join(" "));
-    const variants = (listing.items || []).map((v: any) => {
-      const colors: string[] = this.getVariantColors(v);
-      return { v, colors, blob: this.compactSearchText([docBlob, v.variant_name || "", colors.join(" ")].join(" ")) };
+  readonly catalogFiltersOpen = signal(false);
+  readonly catalogFilters = signal({ supplier: "", category: "", year: "", stock: "" });
+  readonly catalogAtLimit = computed(() => this.catalogRows().length >= 12000);
+  readonly catalogFilterCount = computed(() => Object.values(this.catalogFilters()).filter(Boolean).length);
+
+  setCatalogFilter(key: keyof ReturnType<typeof this.catalogFilters>, value: string): void {
+    this.catalogFilters.update(previous => ({ ...previous, [key]: value }));
+    this.searchVisibleLimit.set(SEARCH_RESULTS_PAGE);
+  }
+
+  clearCatalogFilters(): void {
+    this.catalogFilters.set({ supplier: "", category: "", year: "", stock: "" });
+    this.searchVisibleLimit.set(SEARCH_RESULTS_PAGE);
+  }
+
+  private catalogCode(value: string | undefined | null): string {
+    return this.compactSearchText(value || "").replace(/ /g, "");
+  }
+
+  private catalogSearchIndex = computed(() => {
+    const names = new Map<string, string>();
+    return this.catalogRows().map(doc => {
+      const listing = doc.listing;
+      const supplier = doc.supplier_id || "";
+      if (!names.has(supplier)) {
+        names.set(supplier, supplier && this.suppliers.getById(supplier)?.display_name || "Sin proveedor identificado");
+      }
+      const vendor = names.get(supplier)!;
+      const title = this.compactSearchText(listing?.title || "");
+      const category = listing?.category_hint?.trim() || "";
+      const date = this.toDate(doc.created_at);
+      const year = date && Number.isFinite(date.getTime()) ? String(date.getFullYear()) : "Sin fecha";
+      const supplierCode = this.catalogCode(listing?.supplierSku);
+      const docBlob = this.compactSearchText([title, category, supplier ? vendor : "",
+        ...this.getListingSemanticValues(listing), ...(listing?.attributes || []).map(a => a.value)].join(" "));
+      const variants = (listing?.items || []).map(v => ({
+        v, colors: this.getVariantColors(v).map(color => ({ color, term: this.compactSearchText(color) })),
+        size: this.compactSearchText(v.variant_name || ""), sku: this.catalogCode(v.sku),
+        base: this.compactSearchText([v.variant_name, v.sku].join(" ")),
+      }));
+      return { doc, title, docBlob, variants, supplier, supplierCode, vendor, category, year };
     });
-    return { doc, title, docBlob, variants: variants as Array<{ v: any; colors: string[]; blob: string }> };
-  }));
-  /** Todas las coincidencias del catálogo BM, ordenadas por relevancia. */
+  });
+
+  readonly catalogFacets = computed(() => {
+    const categories = new Set<string>();
+    const years = new Set<string>();
+    const suppliers = new Map<string, string>();
+    for (const row of this.catalogSearchIndex()) {
+      if (row.category) categories.add(row.category);
+      years.add(row.year);
+      if (row.supplier) suppliers.set(row.supplier, row.vendor);
+    }
+    return {
+      categories: [...categories].sort((a, b) => a.localeCompare(b, "es")),
+      years: [...years].sort((a, b) => b.localeCompare(a)),
+      suppliers: [...suppliers].sort((a, b) => a[1].localeCompare(b[1], "es")),
+    };
+  });
+
+  private catalogAvailability(v: any, color: string): string {
+    const state = v.color_stock?.find((c: any) => c.color_name === color)?.stock_state
+      ?? (v.color_stock?.length && color ? null : v.stock_state);
+    if (state === "out_of_stock") return "Agotado";
+    if (state === "last_pair") return "Último par";
+    if (state === "in_stock") return "Disponible";
+    return "Sin confirmar";
+  }
+
   readonly catalogMatches = computed(() => {
-    if (!this.catalogLocalSearchActive()) return [];
+    if (!this.catalogLocalSearchActive() || this.catalogLocalSearchPending()) return [];
     const query = this.catalogSearchTerm();
     const terms = this.buildCatalogSearchTerms(query);
-    if (terms.length === 0) return [];
+    if (!terms.length) return [];
     const tokens = this.catalogQueryTokens(query);
+    const words = new Set(this.compactSearchText(query).split(" "));
     const phrase = this.compactSearchText(query);
-    const matches: { doc: NormalizedListingDoc; variant: any; color: string; image: string | null; score: number }[] = [];
-    for (const entry of this.catalogSearchIndex()) {
-      const { doc, title, docBlob } = entry;
-      const variants = entry.variants.map((row: { v: any }) => row.v);
-      let matched = false;
+    const sku = this.catalogCode(query);
+    const filter = this.catalogFilters();
+    const rows = this.catalogSearchIndex();
+    const exactCode = rows.some(r => r.supplierCode === sku || r.variants.some(v => v.sku === sku));
+    const matches = [];
+    for (const entry of rows) {
+      const { doc, title, docBlob, vendor } = entry;
+      if ((filter.year && entry.year !== filter.year) ||
+          (filter.supplier && entry.supplier !== filter.supplier) ||
+          (filter.category && entry.category !== filter.category)) continue;
+      let best: { variant: NormalizedListingDoc["listing"]["items"][number]; color: string;
+        score: number; stock: string } | undefined;
+      const common = this.catalogBlobMatches(docBlob, terms);
+      const requestedSize = !exactCode && entry.variants.some(r => r.size && words.has(r.size));
+      const requestedColor = !exactCode && entry.variants.some(r => r.colors.some(c => words.has(c.term)));
       for (const row of entry.variants) {
-        const v = row.v;
-        const colors: string[] = row.colors;
-        const blob = row.blob;
-        if (!this.catalogBlobMatches(blob, terms)) continue;
-        const colorHit = colors.find((c) => this.catalogBlobMatches(this.compactSearchText(c), terms)) || colors[0] || "";
-        const colorImage = this.resolveColorImage(doc, colorHit);
-        const image = colorImage || v?.image_url || doc.cover_images?.[0] || doc.preview_image_url || null;
-        matches.push({ doc, variant: v, color: colorHit, image, score: this.scoreCatalogMatch(title, blob, tokens, phrase) });
-        matched = true;
-        break; // first variant hit is enough per doc for now
+        if (exactCode && entry.supplierCode !== sku && row.sku !== sku) continue;
+        if (requestedSize && !words.has(row.size)) continue;
+        for (const { color, term } of row.colors.length ? row.colors : [{ color: "", term: "" }]) {
+          if (requestedColor && !words.has(term)) continue;
+          const option = row.base + " " + term;
+          if (!exactCode && !common && !this.catalogBlobMatches(option, terms)) continue;
+          const stock = this.catalogAvailability(row.v, color);
+          if (filter.stock && stock !== filter.stock) continue;
+          const blob = docBlob + " " + option;
+          const score = (row.sku === sku ? 500 : 0) + (title === phrase ? 200 : 0)
+            + (tokens.length && tokens.every(t => blob.includes(t)) ? 100 : 0)
+            + this.scoreCatalogMatch(title, blob, tokens, phrase)
+            + Number(words.has(row.size)) + Number(words.has(term));
+          if (!best || score > best.score) best = { variant: row.v, color, score, stock };
+        }
       }
-
-      if (matched || !this.catalogBlobMatches(docBlob, terms)) continue;
-      const fallbackVariant = variants[0] || null;
-      if (!fallbackVariant) continue;
-      const fallbackColors = this.getVariantColors(fallbackVariant);
-      const fallbackColor = fallbackColors.find((c) => this.catalogBlobMatches(this.compactSearchText(c), terms)) || fallbackColors[0] || "";
-      const fallbackColorImage = this.resolveColorImage(doc, fallbackColor);
-      const fallbackImage = fallbackColorImage || fallbackVariant?.image_url || doc.cover_images?.[0] || doc.preview_image_url || null;
-      matches.push({ doc, variant: fallbackVariant, color: fallbackColor, image: fallbackImage, score: this.scoreCatalogMatch(title, docBlob, tokens, phrase) });
+      if (best) matches.push({ ...best, doc, vendor, time: this.toMillis(doc.created_at) });
     }
-    // Ordenar por relevancia y no por fecha. Con un termino generico como "playera"
-    // hay decenas de coincidencias, y el corte a 6 dejaba fuera al producto que
-    // coincidia en todas las palabras.
-    return matches
-      .map((match, index) => ({ match, index }))
-      .sort((left, right) => (right.match.score - left.match.score) || (left.index - right.index))
-      .map((entry) => entry.match);
+    return matches.sort((a, b) => b.score - a.score || b.time - a.time);
   });
-  catalogSuggestions = computed(() => this.catalogMatches().slice(0, this.searchVisibleLimit()));
+
+  readonly catalogSuggestions = computed(() => this.catalogMatches().slice(0, this.searchVisibleLimit()).map(m => ({
+    ...m, date: this.dateShort(m.doc.created_at),
+    image: this.resolveColorImage(m.doc, m.color) || m.variant.image_url || m.doc.cover_images?.[0] || m.doc.preview_image_url || null,
+  })));
 
   showMoreSearchResults(): void {
     this.searchVisibleLimit.update((current) => current + SEARCH_RESULTS_PAGE);
@@ -1085,7 +1187,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
         confirmedQty: this.confirmedQty(item),
         draftConfirmedQty: this.getCardDraftConfirmedQty(item),
         quickConfirming: !!quickMap[item.item_id],
-        showSupplierReceive: this.supplierOpsReady() && !isConfirmPhase && isConfirmed && this.isSupplierManagedItem(item) && !this.isSupplierItemReceived(currentOrder, item),
+        showSupplierReceive: !supplierReceiptBlocked(currentOrder) && this.supplierOpsReady() && !isConfirmPhase && isConfirmed && this.isSupplierManagedItem(item) && !this.isSupplierItemReceived(currentOrder, item),
         itemActionLoading: !!loadingMap[item.item_id],
         returnedQty: returnedItemQty(item),
         netQty: netItemQty(item),
@@ -1269,9 +1371,9 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
   });
 
   ngOnInit() {
-    this.returnsService.watch();
+    this.returnsService.watch(this.destroyRef);
     this.catalogImportJobs.watch();
-    this.shipments.watch();
+    this.shipments.watch(this.destroyRef);
     const orderId = this.route.snapshot.paramMap.get("id") || "";
     this.orderId.set(orderId);
     this.initialHydration.set(true);
@@ -1368,7 +1470,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
    * desde otra pantalla no se repite) y cada fallo queda visible en `dependencyErrors`.
    */
   private async loadSecondaryData(orderId: string, options: { force?: boolean } = {}): Promise<void> {
-    const scopeKey = this.businessScope.availableBusinessIds().join("|");
+    const scopeKey = this.businessScope.readSession?.() ?? this.businessScope.availableBusinessIds().join("|");
     let secondaryLoadedAt = secondaryLoadedAtByApp.get(this.orders);
     if (!secondaryLoadedAt) {
       secondaryLoadedAt = new Map<string, number>();
@@ -1395,9 +1497,9 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     };
     await Promise.all([
       // Solo clientas: el historial de saldo a favor no se usa aquí.
-      run("customers", () => this.customers.loadCustomers(), this.customers.customers().length > 0),
+      run("customers", () => this.customers.loadCustomers({ reuseRecent: !options.force, force: options.force }), false),
       run("suppliers", () => this.suppliers.loadFromFirestore(), true),
-      run("routes", () => this.rutas.loadFromFirestore(), true),
+      run("routes", () => this.rutas.loadFromFirestore({ reuseRecent: !options.force, force: options.force }), false),
       run("localities", () => this.localities.loadFromFirestore(), true),
       // Sin movimientos: el detalle solo necesita existencias.
       run("inventory", async () => {
@@ -1425,11 +1527,22 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     this.dependencyState.update((current) => ({ ...current, [dep]: state }));
   }
 
+  readonly incidentRead = signal<"loading" | "ready" | "failed">("loading");
+  private incidentReadVersion = 0;
+
   async loadIncidents() {
     const orderId = this.orderId();
     if (!orderId) return;
-    const list = await this.orders.listIncidents(orderId).catch(() => []);
-    this.incidents.set(list);
+    const version = ++this.incidentReadVersion;
+    this.incidentRead.set("loading");
+    try {
+      const list = await this.orders.listIncidents(orderId);
+      if (version !== this.incidentReadVersion || orderId !== this.orderId()) return;
+      this.incidents.set(list);
+      this.incidentRead.set("ready");
+    } catch {
+      if (version === this.incidentReadVersion) this.incidentRead.set("failed");
+    }
   }
 
   async loadCollectionEvents(): Promise<void> {
@@ -1552,26 +1665,37 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     return this.toNameAndFirstSurname(raw);
   }
 
-  async loadEvents() {
+  readonly eventsFailed = signal(false);
+  private eventsVersion = 0;
+  private retryFirstPage = false;
+
+  async loadEvents(refresh = false) {
     const orderId = this.orderId();
-    if (!orderId) return;
-    if (this.eventsLoading() || !this.eventsHasMore()) return;
+    if (!orderId || (!refresh && (this.eventsLoading() || (!this.eventsHasMore() && !this.eventsFailed())))) return;
+    const version = ++this.eventsVersion;
+    const first = refresh || this.retryFirstPage || !this.eventsCursor();
     this.eventsLoading.set(true);
+    this.eventsFailed.set(false);
     try {
-      const page = await this.orders.listEventsPage(orderId, 20, this.eventsCursor()).catch(() => ({ events: [], cursor: null }));
-      this.events.update((current) => [...current, ...page.events]);
+      const page = await this.orders.listEventsPage(orderId, 20, first ? null : this.eventsCursor());
+      if (version !== this.eventsVersion || orderId !== this.orderId()) return;
+      const merged = new Map((first ? [] : this.events()).map(row => [row.id, row]));
+      for (const row of page.events) merged.set(row.id, row);
+      this.events.set([...merged.values()]);
       this.eventsCursor.set(page.cursor ?? null);
-      if (!page.events.length) this.eventsHasMore.set(false);
+      this.eventsHasMore.set(page.events.length === 20 && !!page.cursor);
+      this.retryFirstPage = false;
+    } catch {
+      if (version !== this.eventsVersion) return;
+      this.retryFirstPage = first;
+      this.eventsFailed.set(true);
     } finally {
-      this.eventsLoading.set(false);
+      if (version === this.eventsVersion) this.eventsLoading.set(false);
     }
   }
 
   async refreshEvents() {
-    this.events.set([]);
-    this.eventsCursor.set(null);
-    this.eventsHasMore.set(true);
-    await this.loadEvents();
+    await this.loadEvents(true);
   }
 
   customerName(order: Order | null): string {
@@ -1778,7 +1902,47 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
    * como "Entregado" (el cobro tiene su propio indicador). Si no hay evidencia de entrega
    * —p. ej. pedidos históricos marcados pagados sin registrar la entrega— se dice así.
    */
+  readonly closureNotice = computed(() => {
+    const order = this.order();
+    if (!order) return null;
+    if (isTrulyClosed(order)) return { closed: true, label: "Pedido cerrado" };
+    if (order.status === "closed") return { closed: false, label: "Revisar cierre y saldo" };
+    if (["cancelado", "devuelto", "entregado_parcial"].includes(order.status)) return null;
+    if (!hasDeliveryEvidence(order) && order.delivery_status !== "delivered") return null;
+    const pending: string[] = [];
+    if (!order.delivered_at || order.delivery_status !== "delivered") pending.push("confirmar entrega");
+    const balance = calculateOrderFinancials(order).balanceDue;
+    if (balance > 0) pending.push(this.canViewFinancialSummary(order)
+      ? "cobrar " + balance.toLocaleString("es-MX", { style: "currency", currency: "MXN" })
+      : "completar cobro");
+    else if (order.customer_payment_status !== "collected") pending.push("verificar pago");
+    if (deliveryInventoryOpen(order)) pending.push("sincronizar inventario");
+    if (order.settlement_status !== "reconciled") pending.push("conciliar");
+    return { closed: false, label: pending.length ? "Para cerrar, falta " + pending.join(" · ") : "Pendiente de cierre" };
+  });
+
+  canCompleteClosure(order: Order): boolean {
+    return ["pagado", "entregado"].includes(order.status)
+      && order.settlement_status === "reconciled"
+      && this.authz.canCap("cap.settlement.reconcile")
+      && canCloseBySettlement(order, order.customer_payment_status);
+  }
+
+  async completeClosure(order: Order): Promise<void> {
+    if (this.collectionDecisionSaving() || !this.canCompleteClosure(order)) return;
+    this.collectionDecisionSaving.set(true);
+    try {
+      await this.orders.closeReconciledOrder(order.order_id);
+      this.showActionToast("Pedido cerrado.");
+    } catch (error: any) {
+      this.error.set(error?.message || "No se pudo cerrar el pedido.");
+    } finally {
+      this.collectionDecisionSaving.set(false);
+    }
+  }
+
   stageLabel(order: Order): string {
+    if (order.status === "closed" && !isTrulyClosed(order)) return "Cierre por verificar";
     if (["pagado", "pagado_parcial", "pago_pendiente"].includes(order.status)) {
       return hasDeliveryEvidence(order) || order.delivery_status === "delivered" ? "Entregado" : "Entrega sin registrar";
     }
@@ -2995,7 +3159,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
 
   pendingSupplierReceptionItems(order: Order): OrderItem[] {
     // Sin las líneas de proveedor cargadas no se sabe qué falta recibir.
-    if (!this.supplierOpsReady()) return [];
+    if (supplierReceiptBlocked(order) || !this.supplierOpsReady()) return [];
     return (order.items || []).filter(
       (item) =>
         this.isConfirmedConfirmation(item)
@@ -3005,7 +3169,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
   }
 
   productBulkActionType(order: Order | null): "mark_available" | "mark_received" | null {
-    if (!order || this.isOrderClosed(order)) return null;
+    if (!order || supplierReceiptBlocked(order)) return null;
     if (this.productBulkActionSaving()) return "mark_received";
     if (this.isConfirmItemsPhase(order)) return "mark_available";
     if (order.status === "empaque") return null;
@@ -3088,7 +3252,8 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
 
       if (successful.length > 0) {
         const successfulIds = new Set(successful.map((result) => result.item.item_id));
-        const liveOrder = this.orders.getById(order.order_id) || order;
+        const liveOrder = this.orders.getById(order.order_id);
+        if (!liveOrder || supplierReceiptBlocked(liveOrder)) throw new Error("El pedido cambió durante la recepción. Revisa su estado.");
         const nextItems = (liveOrder.items || []).map((item) => successfulIds.has(item.item_id)
           ? { ...item, state: "recibido_qa" as const }
           : item);
@@ -3694,7 +3859,14 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
   }
 
   async receiveItem(order: Order, item: OrderItem, options: { silentToast?: boolean } = {}) {
-    if (this.isItemActionLoading(item)) return;
+    const live = this.orders.getById(order.order_id);
+    if (!live || supplierReceiptBlocked(order) || supplierReceiptBlocked(live)) return;
+    const current = live.items.find(row => row.item_id === item.item_id);
+    if (!current || this.isItemActionLoading(current)) return;
+    if (this.isSupplierManagedItem(current) && (!this.supplierOpsReady() || !this.isConfirmedConfirmation(current)
+      || this.isSupplierItemReceived(live, current))) return;
+    order = live;
+    item = current;
     this.setItemActionLoading(item, true);
     try {
       if (this.isSupplierManagedItem(item)) {
@@ -3723,6 +3895,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     try {
       await this.orders.updateItemState(order.order_id, item.item_id, "empaque");
       await this.orders.logEvent(order.order_id, "ITEM_PACKED", `Empaque: ${item.title}`, {
+        itemTitle: item.title, variant: item.variant ?? null, color: item.color ?? null,
         itemId: item.item_id,
       });
       this.actionError.set(null);
@@ -3825,6 +3998,8 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     try {
       await this.supplierOperations.upsertFromConfirmedOrder(order, this.customerName(order));
       await this.supplierOperations.updateStatus(opId, "recibido");
+      const latest = this.orders.getById(order.order_id);
+      if (!latest || supplierReceiptBlocked(latest)) return;
       await this.orders.updateItemState(order.order_id, item.item_id, "recibido_qa");
       await this.orders.syncDerivedStatus(order.order_id);
       await this.orders.logEvent(order.order_id, "ITEM_RECEIVED_QA", `Recibido desde proveedor: ${item.title}`, {
@@ -5229,14 +5404,13 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     this.inventorySourceLoading.set(true);
     this.catalogSourceError.set(null);
     this.inventorySourceError.set(null);
-    let inventoryRefreshed = false;
+    this.lastAddItemSourcesRefreshAt = 0;
     this.addItemSourcesRefreshPromise = (async () => {
       const orderBusiness = this.orderBusinessId();
       const tasks: Promise<unknown>[] = [
         this.inventory
-          .loadFromFirestore()
+          .loadFromFirestore({ includeMovements: false })
           .then(() => {
-            inventoryRefreshed = true;
             this.inventoryLoaded.set(true);
             const selectedId = this.newItemInventoryId();
             if (selectedId) {
@@ -5250,14 +5424,19 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
           }),
         this.manualHistory.load(orderBusiness),
       ];
-      if (orderBusiness === "bm") {
+      // Una edición de BM necesita las variantes aunque todavía no haya búsqueda.
+      const target = this.editTargetItem();
+      const needsVariants = target?.source === "catalogo" && target.product_id
+        && target.product_ref_type !== "catalog_product";
+      if (orderBusiness === "bm" && (needsVariants || this.catalogLocalSearchActive())) {
         tasks.push(this.loadAddItemCatalog());
-      } else {
+      } else if (orderBusiness !== "bm") {
         this.catalogRows.set([]);
         this.catalogLoaded.set(true);
       }
-      await Promise.allSettled(tasks);
-      if (inventoryRefreshed) this.lastAddItemSourcesRefreshAt = Date.now();
+      const results = await Promise.allSettled(tasks);
+      // La visibilidad y el foco pueden volver juntos. Solo reutilizar una carga completa.
+      if (results.every(result => result.status === "fulfilled")) this.lastAddItemSourcesRefreshAt = Date.now();
     })().finally(() => {
       this.inventorySourceLoading.set(false);
       this.addItemSourcesRefreshPromise = null;
@@ -5420,6 +5599,11 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
   }
 
   private resetAddItemForm() {
+    this.clearCatalogFilters();
+    this.catalogFiltersOpen.set(false);
+    if (this.catalogSearchTimer) clearTimeout(this.catalogSearchTimer);
+    this.catalogSearchTimer = null;
+    this.catalogSearchTerm.set("");
     if (this.catalogProductSearchTimer) {
       clearTimeout(this.catalogProductSearchTimer);
       this.catalogProductSearchTimer = null;
@@ -5505,12 +5689,18 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
   }
 
   onNewItemSearchChange(value: string): void {
+    // Al cambiar de fuente, el campo puede conservar el foco sin emitir otro evento focus.
+    if (value.trim()) this.showProductList.set(true);
     this.newItemSearch.set(value);
     this.searchVisibleLimit.set(SEARCH_RESULTS_PAGE);
     if (this.catalogSearchTimer) clearTimeout(this.catalogSearchTimer);
     this.catalogSearchTimer = setTimeout(() => {
       this.catalogSearchTimer = null;
+      if (this.newItemSearch() !== value) return;
       this.catalogSearchTerm.set(value);
+      if (this.addItemModalOpen() && this.catalogLocalSearchActive()) {
+        void this.loadAddItemCatalog().catch(() => undefined);
+      }
     }, CATALOG_LOCAL_SEARCH_DEBOUNCE_MS);
     if ((!this.isCatalogoOrder() && !this.crossBusinessCatalogMode()) || this.newItemSource() !== "catalogo") return;
     if (this.catalogProductSearchTimer) clearTimeout(this.catalogProductSearchTimer);
@@ -5771,7 +5961,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     if (!this.inventoryLoaded() || this.inventory.items().length === 0) {
       tasks.push(
         this.inventory
-          .loadFromFirestore()
+          .loadFromFirestore({ includeMovements: false })
           .catch(() => undefined)
           .then(() => {
             this.inventoryLoaded.set(true);
@@ -6861,8 +7051,8 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
 
   // ── Cierre de pedido ─────────────────────────────────────────────────────
 
-  canCloseOrder(order: Order | null): boolean {
-    if (!order) return false;
+  canRegisterPayment(order: Order | null): boolean {
+    if (!order || isFullySettled(order)) return false;
     // Disponible desde que se tiene algo empacado hasta estados de pago pendiente.
     // Excluimos borrador/confirmando (aún no hay productos listos) y terminales (pagado/cancelado).
     const TERMINAL = new Set(["pagado", "cancelado", "devuelto", "closed"]);
@@ -8873,6 +9063,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
       await this.orders.updateItemState(order.order_id, item.item_id, nextState);
     }
     await this.orders.logEvent(order.order_id, "ITEM_MARKED_AVAILABLE", `Disponible (menu): ${item.title}`, {
+      itemTitle: item.title, variant: item.variant ?? null, color: item.color ?? null,
       itemId: item.item_id,
       confirmedQty: qty,
     });
@@ -8901,6 +9092,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
       confirmed_qty: 0,
     });
     await this.orders.logEvent(order.order_id, "ITEM_MARKED_OUT_OF_STOCK", `Agotado (menu): ${item.title}`, {
+      itemTitle: item.title, variant: item.variant ?? null, color: item.color ?? null,
       itemId: item.item_id,
       packedQtyRemoved: packedQty,
     });
@@ -9009,6 +9201,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     const nextState: OrderItemState = item.source === "inventario" ? "reservado_inventario" : "confirmando_proveedor";
     await this.orders.updateItemState(order.order_id, item.item_id, nextState);
     await this.orders.logEvent(order.order_id, "ITEM_REVERTED_PENDING", `Regresado a pendiente: ${item.title}`, {
+      itemTitle: item.title, variant: item.variant ?? null, color: item.color ?? null,
       itemId: item.item_id,
       packedQtyRemoved: packedQty,
     });
@@ -9313,6 +9506,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
       await this.orders.updateItems(order.order_id, nextItems, live.items || []);
       await this.orders.logEvent(order.order_id, "ITEM_UPDATED", `Descuento actualizado: ${target.title}`, {
         itemId: target.item_id,
+        itemTitle: target.title,
         previousClientaPrice: previousClienta,
         nextClientaPrice: value,
       });
@@ -9505,6 +9699,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
       });
       if (lateNote) {
         await this.logOrderEventBestEffort(order.order_id, "ITEM_ADDED_LATE", `Item agregado fuera de flujo: ${item.title}`, {
+          itemTitle: item.title, variant: item.variant ?? null, color: item.color ?? null,
           itemId: item.item_id,
           source: item.source,
           note: lateNote,
@@ -9765,12 +9960,15 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
 
     await this.logOrderEventBestEffort(order.order_id, "ITEM_UPDATED", `Item editado: ${updated.title}`, {
       itemId: target.item_id,
+      prevVariant: target.variant ?? null,
+      prevColor: target.color ?? null,
       prevQty: this.itemQuantity(target),
       nextQty,
       mergedItemIds: merge.mergedItemIds,
       mergedQuantity: merge.addedQuantity,
       savedQty: nextItems.find(item => item.item_id === target.item_id)?.quantity ?? nextQty,
       previousClientaPrice: target.price_clienta ?? null,
+      nextClientaPrice: updated.price_clienta ?? null,
       ...this.orderItemPriceAuditMeta(updated),
     });
 
@@ -9878,8 +10076,10 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
   }
 
   private orderItemPriceAuditMeta(item: OrderItem): Record<string, unknown> {
-    if (!item.price_selected_tier) return {};
+    const snapshot = { itemTitle: item.title, variant: item.variant ?? null, color: item.color ?? null };
+    if (!item.price_selected_tier) return snapshot;
     return {
+      ...snapshot,
       priceSelectedTier: item.price_selected_tier,
       priceOverrideReason: item.price_override_reason || null,
       priceOverrideBy: item.price_override_by || null,
@@ -10242,6 +10442,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     await this.orders.updateItems(order.order_id, nextItems, live.items || []);
     await this.orders.syncDerivedStatus(order.order_id).catch(() => null);
     await this.orders.logEvent(order.order_id, "ITEM_REMOVED", `Item removido: ${item.title}`, {
+      itemTitle: item.title, variant: item.variant ?? null, color: item.color ?? null,
       itemId: item.item_id,
     });
     this.showActionToast(`"${item.title}" eliminado del pedido.`);
@@ -10584,7 +10785,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     const fromColorStock = (variant?.color_stock || []).map((entry: any) => entry?.color_name);
     const fromColorNames = Array.isArray(variant?.color_names) ? variant.color_names : [];
     const fromLegacy = Array.isArray(variant?.colors) ? variant.colors : [];
-    const all = [...fromColorStock, ...fromColorNames, ...fromLegacy]
+    const all = [...fromColorStock, ...fromColorNames, ...fromLegacy, variant?.color]
       .map((value) => (typeof value === "string" ? value.trim() : ""))
       .filter(Boolean);
     return Array.from(new Set(all));

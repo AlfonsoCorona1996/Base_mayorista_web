@@ -424,7 +424,7 @@
       <div class="table-filters">
         <div class="tfilter-head">
           <span class="material-symbols-rounded tfilter-head-icon" aria-hidden="true">calendar_month</span>
-          <span class="tfilter-head-title">Fecha de actualización</span>
+          <span class="tfilter-head-title">Fecha del último artículo agregado</span>
           <button
             type="button"
             class="tfilter-bulk-trigger"
@@ -473,7 +473,7 @@
           </div>
         }
         <p class="tfilter-section-label">Rango rapido</p>
-        <div class="tfilter-presets" role="group" aria-label="Filtrar por fecha de actualización">
+        <div class="tfilter-presets" role="group" aria-label="Filtrar por fecha del último artículo agregado">
           <button type="button" class="tfilter-chip" [class.active]="isTableRangePresetActive('today')" (click)="applyTableRangePreset('today')">
             <span class="material-symbols-rounded" aria-hidden="true">today</span>
             Hoy
@@ -791,7 +791,7 @@
                 }
               </th>
               <th class="th-sortable" (click)="toggleTableSort('updated_at')">
-                Ult. cambio
+                Últ. artículo
                 @if (tableSortCol() === 'updated_at') {
                   <span class="material-symbols-rounded sort-icon">{{ tableSortDir() === 'asc' ? 'arrow_upward' : 'arrow_downward' }}</span>
                 }
@@ -843,7 +843,7 @@
                     {{ tableOrderClientTotal(order) | currency:'MXN':'symbol-narrow':'1.0-0' }}
                   </span>
                 </td>
-                <td class="td-updated">{{ order.updated_at | date:'dd/MM HH:mm' }}</td>
+                <td class="td-updated">{{ (lastItemAddedAt(order) | date:'dd/MM HH:mm') || 'Sin fecha' }}</td>
                 <td class="td-creator">
                   @if (order.created_by; as creator) {
                     <span class="order-creator">
