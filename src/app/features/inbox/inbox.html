@@ -7,7 +7,7 @@
     <button
       type="button"
       class="icon-btn"
-      [disabled]="loading()"
+      [disabled]="loading() || loadingMore()"
       [attr.aria-label]="loading() ? 'Actualizando productos' : 'Actualizar productos'"
       [title]="loading() ? 'Actualizando...' : 'Actualizar'"
       (click)="reload()"
@@ -22,7 +22,10 @@
   </header>
 
   @if (error()) {
-    <div class="alert alert-error"><strong>Error:</strong> {{ error() }}</div>
+    <div class="alert alert-error" role="alert">
+      {{ error() }}
+      <button type="button" class="btn btn-secondary" (click)="reload()">Reintentar</button>
+    </div>
   }
 
   @if (loading()) {
@@ -130,7 +133,7 @@
           </div>
         }
       </section>
-    } @else {
+    } @else if (!error()) {
       <article class="state-card empty-state">
         <div class="empty-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">

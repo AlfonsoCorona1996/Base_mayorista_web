@@ -396,6 +396,30 @@ describe("PedidoDetallePage - descuento Precio clienta y tabs", () => {
       expect(component.newItemCostError()).toBeNull();
     });
 
+    it("espera el alta una sola vez y libera el formulario aunque la bitácora siga pendiente", async () => {
+      const order = costOrder();
+      ordersGetById.and.returnValue(order);
+      component.orderId.set(order.order_id);
+      component.newItemSource.set("manual");
+      let confirm!: () => void;
+      let logged!: () => void;
+      const pending = new Promise<void>(resolve => { confirm = resolve; });
+      addOrderItem.and.returnValue(pending);
+      logOrderEvent.and.returnValue(new Promise<void>(resolve => { logged = resolve; }));
+      const saving = component.submitItemForm(order);
+      expect(component.addItemSaving()).toBeTrue();
+      await component.submitItemForm(order);
+      confirm();
+      await saving;
+      expect(addOrderItem).toHaveBeenCalledTimes(1);
+      expect(logOrderEvent).toHaveBeenCalledTimes(1);
+      expect(component.addItemSaving()).toBeFalse();
+      expect(component.refreshEvents).not.toHaveBeenCalled();
+      logged();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(component.refreshEvents).toHaveBeenCalledTimes(1);
+    });
+
     it("no combina el mismo producto si el nuevo costo es diferente", async () => {
       const order = costOrder([{ item_id: "original", title: "Pantalonera Tela Tipo Pana para Dama", source: "manual", quantity: 1, confirmation_state: "pending", state: "borrador", price_cost: 99.5, price_clienta: 149.25, price_public: 199 }]);
       ordersGetById.and.returnValue(order);
