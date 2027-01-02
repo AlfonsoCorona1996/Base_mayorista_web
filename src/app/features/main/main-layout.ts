@@ -137,14 +137,14 @@ export default class MainLayoutPage {
     this.businessScope.setScope(this.businessScope.availableBusinessIds()[0] || "bm");
   }
 
+  private desktopLayout?: boolean;
+
   private syncMenuForViewport() {
-    if (this.isDesktopViewport() && !this.menuOpen()) {
-      this.menuOpen.set(true);
-      return;
-    }
-    if (!this.isDesktopViewport() && this.menuOpen()) {
-      this.menuOpen.set(false);
-    }
+    // Teclado y barras del navegador cambian el alto sin cambiar de diseño.
+    const desktop = this.isDesktopViewport();
+    if (desktop === this.desktopLayout) return;
+    this.desktopLayout = desktop;
+    this.menuOpen.set(desktop);
   }
 
   private isDesktopViewport(): boolean {

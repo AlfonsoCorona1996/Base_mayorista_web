@@ -4,6 +4,12 @@ Todos los cambios relevantes del frontend se documentan aquí. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa
 [Versionado Semántico](https://semver.org/lang/es/).
 
+## [2.10.2] - 2027-01-02
+
+- Pedidos libera el botón tras confirmar el alta y la reserva sin esperar la bitácora ni la lectura posterior.
+- Validación consulta por HTTP y permite reintentar si tarda más de 15 segundos.
+- El buscador de clientas permite reintentar una carga lenta y el menú conserva su estado al cambiar el tamaño de la ventana.
+
 ## [2.10.1] - 2026-12-31
 
 - La tabla de pedidos muestra, ordena y filtra por la última alta entre los artículos presentes. Generar notas y bitácoras ya no cambia el corte. Las filas sin fecha identificable se excluyen de los rangos.

@@ -1,4 +1,4 @@
-﻿import { AfterViewInit, Component, ElementRef, OnDestroy, OnInit, QueryList, ViewChildren, computed, inject, signal, effect, ChangeDetectionStrategy, DestroyRef, HostListener, afterEveryRender, untracked, viewChild } from "@angular/core";
+﻿import { NgZone, AfterViewInit, Component, ElementRef, OnDestroy, OnInit, QueryList, ViewChildren, computed, inject, signal, effect, ChangeDetectionStrategy, DestroyRef, HostListener, afterEveryRender, untracked, viewChild } from "@angular/core";
 import { scheduleDetailWarmup } from "./detail-warmup";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { CurrencyPipe, DatePipe, NgClass } from "@angular/common";
@@ -2101,7 +2101,7 @@ export default class PedidosPage implements OnInit, AfterViewInit, OnDestroy {
         this.orders.loadFromFirestore(),
         // Pedidos solo necesita clientas básicas: el historial de saldo a favor no
         // participa en nombres, buscador ni ruta, así que no se espera aquí.
-        this.loadCustomersForSearch(pageStartedAt),
+        this.startCustomerSearch(pageStartedAt),
         this.routes.loadFromFirestore({ reuseRecent: true }).catch(() => null),
         // Pedidos no lee la lista de seguimientos: solo crea o completa recordatorios
         // de cobro, que hacen sus propias lecturas. Clientas y la ficha la cargan al entrar.
@@ -2137,7 +2137,31 @@ export default class PedidosPage implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
-  private async loadCustomersForSearch(pageStartedAt: number): Promise<void> {
+  readonly customerSearchDelayed = signal(false);
+  private readonly customerZone = inject(NgZone);
+  private customerWait?: ReturnType<typeof setTimeout>;
+
+  // Dejar que una consulta lenta termine sin bloquear el resto de la vista.
+  // Solo un reintento explícito inicia otra lectura si la anterior no respondió.
+  private startCustomerSearch(pageStartedAt: number, force = false): Promise<void> {
+    this.customerSearchDelayed.set(false);
+    const delay = new Promise<void>(resolve => {
+      this.customerWait = this.customerZone.runOutsideAngular(() => setTimeout(() => {
+        this.customerWait = undefined;
+        if (!this.destroyed && !this.customers.customersLoaded()) this.customerSearchDelayed.set(true);
+        resolve();
+      }, 8000));
+    });
+    const timer = this.customerWait;
+    const request = this.loadCustomersForSearch(pageStartedAt, force).finally(() => {
+      if (timer !== this.customerWait) return;
+      clearTimeout(timer);
+      this.customerWait = undefined;
+    });
+    return Promise.race([request, delay]);
+  }
+
+  private async loadCustomersForSearch(pageStartedAt: number, force: boolean): Promise<void> {
     const hadData = this.customers.customersLoaded();
     if (hadData) {
       // Datos de una visita anterior: el buscador ya es utilizable mientras se refrescan.
@@ -2146,7 +2170,7 @@ export default class PedidosPage implements OnInit, AfterViewInit, OnDestroy {
       });
     }
     try {
-      await this.customers.loadCustomers({ reuseRecent: true });
+      await this.customers.loadCustomers(force ? { force: true } : { reuseRecent: true });
       if (!hadData) {
         this.perf.record("customer_search_ready_ms", pageStartedAt, {
           result: "success",
@@ -2174,13 +2198,10 @@ export default class PedidosPage implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
-  /** Reintento localizado: comparte la lectura si ya hay una en curso. */
   retryCustomers(): void {
-    this.customers.loadCustomers()
-      .then(() => {
-        if (!this.destroyed) this.applyQueryPreselection();
-      })
-      .catch(() => null);
+    if (this.destroyed || this.customerWait !== undefined) return;
+    const force = this.customerSearchDelayed() && this.customers.customersStatus() === "loading";
+    void this.startCustomerSearch(this.perf.now(), force);
   }
 
   /** Reabre el listener de pedidos solo si se cerró; nunca duplica uno activo. */
@@ -2209,6 +2230,7 @@ export default class PedidosPage implements OnInit, AfterViewInit, OnDestroy {
   ngOnDestroy(): void {
     this.cancelDetailWarmup?.();
     this.destroyed = true;
+    clearTimeout(this.customerWait);
     if (this.columnsFrame) cancelAnimationFrame(this.columnsFrame);
     this.pillsResizeObserver?.disconnect();
     this.pillsResizeObserver = null;

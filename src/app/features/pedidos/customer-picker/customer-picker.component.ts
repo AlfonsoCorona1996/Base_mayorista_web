@@ -68,6 +68,7 @@ export class CustomerPickerComponent {
   /** Texto buscado. La página filtra con él. */
   readonly query = model("");
   readonly options = input<CustomerPickerOption[]>([]);
+  readonly delayed = input(false);
   readonly state = input<CustomerPickerState>("idle");
   /** Nombre de la clienta elegida, o null si no hay selección válida. */
   readonly selectedName = input<string | null>(null);
