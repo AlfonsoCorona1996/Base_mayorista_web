@@ -203,6 +203,48 @@ describe("PedidosPage - disponibilidad de clientas y pedidos", () => {
     return Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(".load-alert-action"));
   }
 
+  it("permite elegir una clienta mientras pedidos sigue pendiente", async () => {
+    ordersLoad.and.returnValue(new Promise<void>(() => undefined));
+    fixture.detectChanges();
+    typeCustomer("Ana");
+    customerQueries[0].resolve(customersResult());
+    await render();
+    const option = fixture.nativeElement.querySelector("app-customer-picker [role=option]") as HTMLElement;
+    option.click();
+    await render();
+    expect(component.newCustomerId()).toBe("c-ana");
+    expect(component.inferredRouteName()).toBe("Ruta Norte");
+    expect(ordersLoading()).toBeTrue();
+  });
+
+  it("permite reintentar solo clientas tras una demora y conserva la selección ante datos tardíos", async () => {
+    jasmine.clock().install();
+    try {
+      fixture.detectChanges();
+      typeCustomer("Ana");
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector(".picker-retry")).toBeNull();
+      jasmine.clock().tick(8100);
+      fixture.detectChanges();
+      const retry = fixture.nativeElement.querySelector(".picker-retry") as HTMLElement;
+      expect(retry).not.toBeNull();
+      if (!retry) return;
+      retry.click();
+      retry.click();
+      expect(customerQueries.length).toBe(2);
+      expect(ordersLoad).toHaveBeenCalledTimes(1);
+      customerQueries[1].resolve(customersResult());
+    } finally {
+      jasmine.clock().uninstall();
+    }
+    await render();
+    (fixture.nativeElement.querySelector("[role=option]") as HTMLElement).click();
+    customerQueries[0].resolve({ docs: [], fromCache: false });
+    await render();
+    expect(component.selectedCustomerName()).toContain("Ana");
+    expect(component.newCustomerId()).toBe("c-ana");
+  });
+
   it("C. con clientas pendientes no muestra un falso 'No existe una clienta'", async () => {
     fixture.detectChanges();
     typeCustomer("Ana");

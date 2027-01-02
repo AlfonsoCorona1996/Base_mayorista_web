@@ -20,7 +20,7 @@ export default class Inbox {
   error = signal<string | null>(null);
   hasMore = signal(true);
 
-  private cursor: any | undefined;
+  private cursor?: import("firebase/firestore/lite").QueryDocumentSnapshot;
 
   constructor(
     private auth: AuthService,
@@ -60,14 +60,25 @@ export default class Inbox {
     return "Pendiente";
   }
 
+  private async readPage(cursor?: import("firebase/firestore/lite").QueryDocumentSnapshot) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const request = cursor ? this.svc.listNeedsReview(25, cursor) : this.svc.listNeedsReview(25);
+      return await Promise.race([request, new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("La consulta tardó demasiado. Vuelve a intentar.")), 15000);
+      })]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async reload() {
+    if (this.loading() || this.loadingMore()) return;
     this.error.set(null);
     this.loading.set(true);
-    this.cursor = undefined;
-    this.hasMore.set(true);
 
     try {
-      const { docs, nextCursor } = await this.svc.listNeedsReview(25);
+      const { docs, nextCursor } = await this.readPage();
       this.rows.set(docs);
       this.cursor = nextCursor;
       this.hasMore.set(Boolean(nextCursor));
@@ -79,6 +90,7 @@ export default class Inbox {
   }
 
   async loadMore() {
+    if (this.loading() || this.loadingMore()) return;
     if (!this.cursor) {
       this.hasMore.set(false);
       return;
@@ -88,7 +100,7 @@ export default class Inbox {
     this.loadingMore.set(true);
     try {
       // âœ… FIX: Pasar el cursor actual para continuar la paginaciÃ³n
-      const { docs, nextCursor } = await this.svc.listNeedsReview(25, this.cursor);
+      const { docs, nextCursor } = await this.readPage(this.cursor);
 
       this.rows.set([...this.rows(), ...docs]);
       this.cursor = nextCursor;

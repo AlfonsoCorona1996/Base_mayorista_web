@@ -132,7 +132,12 @@
     @case ("loading") {
       <p class="picker-status" role="status" [id]="statusId">
         <span class="picker-spinner" aria-hidden="true"></span>
-        Cargando clientas…
+        @if (delayed()) {
+          <span>Las clientas tardan en cargar.</span>
+          <button type="button" class="picker-retry" (click)="retryLoad()">Reintentar</button>
+        } @else {
+          Cargando clientas…
+        }
       </p>
     }
     @case ("error") {

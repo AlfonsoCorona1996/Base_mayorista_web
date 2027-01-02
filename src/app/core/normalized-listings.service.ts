@@ -1,6 +1,6 @@
 import { isCategoryConfirmed, assertUniqueVariants, normalizeKeywords, normalizeSupplierSku } from "./listing-metadata";
 import { Injectable, computed, inject, signal } from "@angular/core";
-import { FIRESTORE } from "./firebase.providers";
+import { FIREBASE_APP, FIRESTORE } from "./firebase.providers";
 import {
   collection,
   query,
@@ -119,11 +119,29 @@ export class NormalizedListingsService {
     return rows.filter((row) => active.includes(normalizeBusinessId(row.business_id)));
   }
 
+  // Validación es una lectura puntual. Lite usa HTTP con la misma sesión y reglas,
+  // sin esperar que la pestaña primaria abra un listener en IndexedDB.
   async listNeedsReview(
     pageSize = 20,
-    cursor?: QueryDocumentSnapshot<DocumentData> | null
+    cursor?: import("firebase/firestore/lite").QueryDocumentSnapshot | null
   ): Promise<ListPage<NormalizedListingDoc>> {
-    return this.listByWorkflowStatus("needs_review", pageSize, cursor);
+    const ids = this.businessScope.availableBusinessIds();
+    const lite = await import("firebase/firestore/lite");
+    const size = Math.max(1, pageSize);
+    const q = lite.query(
+      lite.collection(lite.getFirestore(FIREBASE_APP), "normalized_listings"),
+      lite.where("workflow.status", "==", "needs_review"),
+      lite.where("business_id", "in", ids),
+      lite.orderBy("created_at", "desc"),
+      ...(cursor ? [lite.startAfter(cursor)] : []),
+      lite.limit(size + 1)
+    );
+    const snap = await lite.getDocs(q);
+    const page = snap.docs.slice(0, size);
+    return {
+      docs: this.filterByBusiness(page.map(row => row.data() as NormalizedListingDoc)),
+      nextCursor: snap.size > size ? page[page.length - 1] : null,
+    };
   }
 
   async listValidated(

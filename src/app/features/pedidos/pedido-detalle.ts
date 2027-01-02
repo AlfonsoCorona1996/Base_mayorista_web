@@ -9660,6 +9660,12 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     const item: OrderItem = this.buildOrderItemFromForm(itemId, source, state, lateMeta);
     const existingMatch = (order.items || []).find((row) => this.isSamePendingProduct(row, item) && this.canMergeIntoExistingRow(order, row));
     const canMergeExisting = !!existingMatch && this.canMergeIntoExistingRow(order, existingMatch) && !lateNote;
+    // El alta y la reserva deben confirmarse antes de liberar el formulario.
+    // La bitácora usa otro canal y puede esperar la sincronización entre pestañas.
+    const audit: Promise<void>[] = [];
+    const record = (...args: Parameters<PedidoDetallePage["logOrderEventBestEffort"]>) => {
+      audit.push(this.logOrderEventBestEffort(...args));
+    };
     if (existingMatch && canMergeExisting) {
       const nextItems = order.items.map((row) => {
         if (row.item_id !== existingMatch.item_id) return row;
@@ -9676,13 +9682,13 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
         qty,
         mutateOrder: () => this.orders.updateItems(order.order_id, nextItems, order.items),
       });
-      await this.logOrderEventBestEffort(order.order_id, "ITEM_MERGED_QTY", `Cantidad actualizada: ${item.title}`, {
+      record(order.order_id, "ITEM_MERGED_QTY", `Cantidad actualizada: ${item.title}`, {
         itemId: existingMatch.item_id,
         addedQty: qty,
         ...this.orderItemPriceAuditMeta(item),
       });
       if (reservation) {
-        await this.logOrderEventBestEffort(order.order_id, "INVENTORY_RESERVED", `Reserva inventario: ${item.title}`, {
+        record(order.order_id, "INVENTORY_RESERVED", `Reserva inventario: ${item.title}`, {
           inventoryId: reservation.inventoryId,
           qty,
           idempotencyKey: reservation.reserveKey,
@@ -9698,7 +9704,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
         mutateOrder: () => this.orders.addItem(order.order_id, item),
       });
       if (lateNote) {
-        await this.logOrderEventBestEffort(order.order_id, "ITEM_ADDED_LATE", `Item agregado fuera de flujo: ${item.title}`, {
+        record(order.order_id, "ITEM_ADDED_LATE", `Item agregado fuera de flujo: ${item.title}`, {
           itemTitle: item.title, variant: item.variant ?? null, color: item.color ?? null,
           itemId: item.item_id,
           source: item.source,
@@ -9706,7 +9712,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
           orderStatus: order.status,
         });
       } else {
-        await this.logOrderEventBestEffort(order.order_id, crossBusinessCatalog ? "CROSS_BUSINESS_ITEM_ADDED" : "ITEM_ADDED", `Item agregado: ${item.title}`, {
+        record(order.order_id, crossBusinessCatalog ? "CROSS_BUSINESS_ITEM_ADDED" : "ITEM_ADDED", `Item agregado: ${item.title}`, {
           itemId: item.item_id,
           source: item.source,
           sourceBusinessId: item.source_business_id || item.business_id || order.business_id,
@@ -9714,7 +9720,7 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
         });
       }
       if (reservation) {
-        await this.logOrderEventBestEffort(order.order_id, "INVENTORY_RESERVED", `Reserva inventario: ${item.title}`, {
+        record(order.order_id, "INVENTORY_RESERVED", `Reserva inventario: ${item.title}`, {
           inventoryId: reservation.inventoryId,
           qty,
           idempotencyKey: reservation.reserveKey,
@@ -9738,7 +9744,10 @@ export default class PedidoDetallePage implements OnInit, OnDestroy {
     if (lateNote || crossBusinessCatalog) {
       this.addItemModalOpen.set(false);
     }
-    await this.refreshEvents().catch(() => undefined);
+    void Promise.all(audit).then(() => {
+      if (!this.destroyRef.destroyed && this.orderId() === order.order_id) return this.refreshEvents();
+      return;
+    }).catch(() => undefined);
     if (crossBusinessCatalog) this.showActionToast("Producto de Catálogo agregado al pedido BM.");
   }
 
